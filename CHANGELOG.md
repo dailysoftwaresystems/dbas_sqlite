@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.11.0 - 2026-12-23
+
+**Runs on Android 7.0 (API 24) and up; previously Android 15 (API 35).**
+No Dart API change.
+
+### Changed
+
+- **Android `minSdk` lowered from 35 to 24**, Flutter's own minimum, with
+  native libraries rebuilt for it. A new test fails if a bundled `.so`
+  requires a newer Android than `minSdk` declares.
+- **Android build updated**: `compileSdk` 36, Java 17, AGP 9.1, Kotlin 2.4.
+  Apps on AGP 8 keep working, and AGP 9's built-in Kotlin is supported.
+- **Bundled SQLite 3.53.4 → 3.55.0.**
+
 ## 2.10.0 - 2026-11-07
 
 **An additive release: a refused `COMMIT` can be inspected before the

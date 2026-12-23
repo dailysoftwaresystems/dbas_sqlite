@@ -112,7 +112,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  dbas_sqlite: ^2.10.0
+  dbas_sqlite: ^2.11.0
 ```
 
 Or install with the Dart CLI:
@@ -508,7 +508,7 @@ started.
 
 | Platform | Minimum Version |
 |----------|----------------|
-| Android  | API 35         |
+| Android  | API 24 (7.0)   |
 | iOS      | 16.0           |
 | macOS    | 13.0 (Ventura) |
 | Linux    | x86_64         |
@@ -518,7 +518,7 @@ started.
 ## Platform Notes
 
 - **iOS/macOS**: Uses xcframework for optimal performance
-- **Android**: Native library automatically included (NDK r29)
+- **Android**: Native library automatically included (NDK r30)
 - **Windows/Linux**: Dynamic libraries bundled with app
 - **Web**: WASM module runs in a dedicated Web Worker with OPFS persistence. All heavy operations are serialized through the worker — column data is cached in Dart memory after each `readRow` for synchronous access
 
