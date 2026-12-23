@@ -1,9 +1,9 @@
 # Written by scripts/sqlite/sync_sqlite_lib.{sh,ps1} - do not edit.
 # Describes ONLY the directories named in legs=; anything else under
 # this tree predates the sync and is not refreshed by it.
-tag=v4.7.2
-sha=48770088b50d7bcb102cddf7c2ca17d546418ed2
+tag=v4.7.3
+sha=7769042815ad856e9836a33d42ad37ff16a9c435
 ref=refs/heads/release/stable
-run=30819540349
+run=51335859472
 attempt=1
 legs=android,apple,linux,web,windows
