@@ -1217,4 +1217,55 @@ void main() {
     // dropDb should not throw even if the DB was never opened
     await db.dropDb();
   });
+
+  // ── Several databases, and pools without readers (2.12.1) ─────────────
+
+  Future<Object?> scalar(DbasSqlite db, String sql) async {
+    final stmt = await db.prepareQuery(sql);
+    try {
+      return await stmt.executeScalar();
+    } finally {
+      await stmt.close();
+    }
+  }
+
+  testWidgets('databases opened together each use their own file', (
+    tester,
+  ) async {
+    const names = ['together_a.db', 'together_b.db', 'together_c.db'];
+    final dbs = [
+      for (final name in names) await DbasSqlite.getInstance(dbName: name),
+    ];
+    await Future.wait(dbs.map((db) => db.openDb()));
+    for (var i = 0; i < names.length; i++) {
+      final file = await scalar(
+        dbs[i],
+        "SELECT file FROM pragma_database_list WHERE name = 'main'",
+      );
+      expect('$file'.split('/').last, names[i]);
+    }
+    for (final db in dbs) {
+      await db.closeDb();
+      await db.dropDb();
+    }
+  });
+
+  testWidgets('without readers, a rollback journal does not lock the writer', (
+    tester,
+  ) async {
+    final db = await DbasSqlite.getInstance(
+      dbName: 'no_readers.db',
+      workerPoolSize: 0,
+    );
+    await db.openDb(readerPoolSize: 0);
+    await db.executeScript('CREATE TABLE solo (id INTEGER PRIMARY KEY)');
+    await scalar(db, 'SELECT count(*) FROM solo');
+    await db.executeScript('PRAGMA journal_mode = TRUNCATE');
+    expect(await scalar(db, 'PRAGMA journal_mode'), 'truncate');
+    await db.executeScript('INSERT INTO solo VALUES (1), (2)');
+    await scalar(db, 'SELECT count(*) FROM solo');
+    await db.executeScript('VACUUM');
+    await db.closeDb();
+    await db.dropDb();
+  });
 }
