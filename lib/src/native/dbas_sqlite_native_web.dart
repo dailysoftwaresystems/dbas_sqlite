@@ -9,13 +9,9 @@ import 'package:web/web.dart' as web;
 
 import 'package:dbas_sqlite/src/dbas_sqlite.dart';
 import 'package:dbas_sqlite/src/dbas_sqlite_row_cache.dart';
+import 'package:dbas_sqlite/src/exceptions/dbas_sqlite_exception.dart';
 import 'package:dbas_sqlite/src/stub/dbas_sqlite_db_stub.dart'
-    show
-        sqliteOk,
-        sqliteRow,
-        sqliteDone,
-        sqliteMisuse,
-        sqliteInvalidStmtHandle;
+    show sqliteOk, sqliteRow, sqliteDone, sqliteMisuse, sqliteInvalidStmtHandle;
 import 'dbas_sqlite_native_interface.dart';
 import 'web/dbas_sqlite_web_live_pool.dart';
 import 'web/dbas_sqlite_web_pool.dart';
@@ -82,6 +78,14 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   /// single-worker fallback. Destructive file operations use a separate
   /// transient [DbasSqliteWebPool] (see [_withTempPool]), never this.
   WebLivePool? _pool;
+
+  /// Outlives [_pool], which is replaced while the database stays open.
+  final StreamController<void> _databaseChanged =
+      StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get onDatabaseChanged => _databaseChanged.stream;
+
   bool _initialized = false;
   String _sqliteVersion = '';
   final int _abiVersion = 0;
@@ -200,7 +204,12 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   /// before forcing the close. Bounds the impact of a leaked (never
   /// finalized) statement — after this the close proceeds and the
   /// leaked op's next call gets a clean "Pool is closed".
-  static const Duration _teardownDrainTimeout = Duration(seconds: 5);
+  ///
+  /// With no statement open, a call in flight may be waiting for another
+  /// tab, which takes up to 10 seconds. An open statement means this tab
+  /// has the database, so nothing waits for another one.
+  Duration get _teardownDrainTimeout =>
+      Duration(seconds: _stmts.isEmpty ? 15 : 5);
 
   bool get _poolQuiescent =>
       _inFlightCalls == 0 && _stmts.isEmpty && _inFlightFinalizes == 0;
@@ -375,10 +384,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
           )
           .toDart;
       await dir
-          .getFileHandle(
-            fileName,
-            web.FileSystemGetFileOptions(create: false),
-          )
+          .getFileHandle(fileName, web.FileSystemGetFileOptions(create: false))
           .toDart;
       return true;
     } catch (e, st) {
@@ -453,27 +459,12 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     });
   }
 
-  /// **Known gap, recorded so it is not rediscovered as a surprise: this
-  /// is NOT atomic against a source that fails partway, and the native
-  /// implementation is.**
+  /// A source that fails partway leaves the existing database as it was: the
+  /// worker writes the chunks to a temporary file first.
   ///
-  /// `DbasSqliteNativeAppBase.attachStreamDb` writes a sibling temp and
-  /// renames it over the real path, so a stream that dies mid-transfer
-  /// leaves the previous database untouched. Web cannot mirror that from
-  /// here, because the destructive step is not in Dart: the worker's
-  /// `attachStreamBegin` opens the live database path with mode `w+`,
-  /// which truncates it before the first chunk arrives, and
-  /// `attachStreamAbort` unlinks that same path. Both live in the
-  /// prebuilt `web/libs/dbas_sqlite_worker.js`, whose source is the
-  /// separate `DBAS.SQLite` repository — closing this needs the chunked
-  /// protocol to write to a scratch path and swap at `attachStreamEnd`,
-  /// which is a change there, not here.
-  ///
-  /// A Dart-side workaround was considered and rejected: exporting the
-  /// existing database before the attach and re-attaching it on failure
-  /// materialises the whole database in Dart memory on the very path
-  /// [attachStreamDb] exists to keep out of memory, and still loses it
-  /// if the tab dies during the restore.
+  /// **Known gap:** OPFS offers no rename there, so `attachStreamEnd` copies
+  /// that file over the database. If the copy fails, or the tab dies during
+  /// it, the database can be left incomplete. Native renames instead.
   @override
   Future attachStreamDb(String fileName, Stream<List<int>> stream) async {
     await _runExclusive(() async {
@@ -508,16 +499,19 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     // operation via [_ensurePool].
     await _runExclusive(() async {
       await _teardownLivePool();
-      await _withTempPool((pool) => pool.streamCopy(destName));
+      try {
+        await _withTempPool((pool) => pool.streamCopy(destName));
+      } finally {
+        await _ensurePool();
+      }
       // streamCopy is READ-ONLY on the source — native FFI never closes
       // the source connection across a copy. Re-establish the source
-      // live pool here so the connection survives, matching native. The
-      // teardown above was only needed to release the OPFS file for the
+      // live pool above, also when the copy failed, so the connection
+      // survives, matching native. The teardown above was only needed to release the OPFS file for the
       // transient copy worker; leaving `_pool == null` afterward made
       // isOpened() spuriously false, so any isOpened-guarded op run
       // right after a copy (vacuum, executeSql, …) threw
       // "Database is not opened" before the lazy `_ensurePool` could fire.
-      await _ensurePool();
     });
   }
 
@@ -549,6 +543,8 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
       _lastErrorCode = null;
       _lastUniqueErrorCode = null;
       return sqliteOk;
+    } on DbasSqliteException {
+      rethrow; // another tab has the database, see [webPoolError]
     } catch (e) {
       // Return a non-OK rc and cache the codes rather than rethrowing.
       // Rethrowing would let a raw [DbasSqliteWebWorkerError] escape
@@ -597,6 +593,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     // getUniqueErrorCode after the originating worker failure still
     // see them.
   }
+
   @override
   int getAffectedRows(int dbPtr) => _lastAffectedRows;
   @override
@@ -632,6 +629,8 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
         return 1; // SQLITE_ERROR
       }
       return sqliteOk;
+    } on DbasSqliteException {
+      rethrow; // another tab has the database, see [webPoolError]
     } catch (e) {
       _captureError(e, 'enableWal');
       return 1; // SQLITE_ERROR
@@ -642,7 +641,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
 
   @override
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(int dbPtr, String sql) async {
+  prepareQuery(int dbPtr, String sql) async {
     // Gate + count the prepare so a destructive op cannot tear the pool
     // down between this call and the statement's later bind/read/finalize
     // steps. The in-flight count covers the prepare round-trip itself;
@@ -673,6 +672,8 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
         columnCount: prep.columnCount,
         columnNames: prep.columnNames,
       );
+    } on DbasSqliteException {
+      rethrow; // another tab has the database, see [webPoolError]
     } catch (e) {
       // Capture so the statement layer's `executeXxxPrepareFailed`
       // throw can surface the worker's rc / extendedRc via
@@ -725,7 +726,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
       // after the await so a throwing finalize cannot leak the count:
       // leaked, [_poolQuiescent] would be permanently false and every
       // later destructive op would burn the full
-      // [_teardownDrainTimeout] before proceeding — a 5s stall traded
+      // [_teardownDrainTimeout] before proceeding — a stall traded
       // for a race. (`streamFinalize` currently logs rather than
       // rethrows, so today only the `return` paths are live; the
       // `finally` is what keeps that a detail of the callee rather than
@@ -778,8 +779,10 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
         // (one row + close, no waste) and only +1 round-trip versus
         // an all-bulk approach for multi-row scans.
         state.firstFetchDone = true;
-        final result =
-            await state.pool.streamReadRow(state.cursor, state.columnNames);
+        final result = await state.pool.streamReadRow(
+          state.cursor,
+          state.columnNames,
+        );
         if (result.rc == sqliteRow) {
           cache.columns = result.columns;
           return sqliteRow;
@@ -793,7 +796,10 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
 
       // Subsequent steps: bulk-fetch up to chunkSize rows.
       final result = await state.pool.streamReadRows(
-          state.cursor, state.columnNames, _readRowsChunkSize);
+        state.cursor,
+        state.columnNames,
+        _readRowsChunkSize,
+      );
       state.hasMore = result.hasMore;
       for (final row in result.rows) {
         state.chunk.add(row);
@@ -848,8 +854,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     if (state.countersFetched) return;
     state.countersFetched = true;
     try {
-      state.affectedRows =
-          await state.pool.streamAffectedRows(state.cursor);
+      state.affectedRows = await state.pool.streamAffectedRows(state.cursor);
     } catch (e, st) {
       developer.log(
         'DbasSqliteNativeWeb: getStmtAffectedRows failed at SQLITE_DONE',
@@ -864,8 +869,9 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
       state.lastError ??= 'getStmtAffectedRows failed at SQLITE_DONE: $e';
     }
     try {
-      state.lastInsertedId =
-          await state.pool.streamLastInsertedId(state.cursor);
+      state.lastInsertedId = await state.pool.streamLastInsertedId(
+        state.cursor,
+      );
     } catch (e, st) {
       developer.log(
         'DbasSqliteNativeWeb: getStmtLastInsertedId failed at SQLITE_DONE',
@@ -873,8 +879,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
         error: e,
         stackTrace: st,
       );
-      state.lastError ??=
-          'getStmtLastInsertedId failed at SQLITE_DONE: $e';
+      state.lastError ??= 'getStmtLastInsertedId failed at SQLITE_DONE: $e';
     }
   }
 
@@ -966,8 +971,11 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
       _bindOne(handle, index, value);
   @override
   Future<int> bindBlob(int dbPtr, int handle, int index, List<int> value) =>
-      _bindOne(handle, index,
-          value is Uint8List ? value : Uint8List.fromList(value));
+      _bindOne(
+        handle,
+        index,
+        value is Uint8List ? value : Uint8List.fromList(value),
+      );
 
   @override
   Future<int> bindNameNull(int dbPtr, int handle, String name) =>
@@ -982,15 +990,26 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   Future<int> bindNameFloat(int dbPtr, int handle, String name, double value) =>
       _bindOne(handle, name, value);
   @override
-  Future<int> bindNameDouble(int dbPtr, int handle, String name, double value) =>
-      _bindOne(handle, name, value);
+  Future<int> bindNameDouble(
+    int dbPtr,
+    int handle,
+    String name,
+    double value,
+  ) => _bindOne(handle, name, value);
   @override
   Future<int> bindNameText(int dbPtr, int handle, String name, String value) =>
       _bindOne(handle, name, value);
   @override
-  Future<int> bindNameBlob(int dbPtr, int handle, String name, List<int> value) =>
-      _bindOne(handle, name,
-          value is Uint8List ? value : Uint8List.fromList(value));
+  Future<int> bindNameBlob(
+    int dbPtr,
+    int handle,
+    String name,
+    List<int> value,
+  ) => _bindOne(
+    handle,
+    name,
+    value is Uint8List ? value : Uint8List.fromList(value),
+  );
 
   // ── Per-handle column accessors ──────────────────────────────────────
   // Native uses these inside its own `readRowAndCache` to walk the
@@ -1001,9 +1020,10 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   // rather than silently returning defaults.
 
   Never _webStubUnreachable(String method) => throw UnsupportedError(
-      'Web platform does not use per-handle $method — DbasSqliteReader '
-      'reads from the per-row RowData cache populated by '
-      'readRowAndCache.');
+    'Web platform does not use per-handle $method — DbasSqliteReader '
+    'reads from the per-row RowData cache populated by '
+    'readRowAndCache.',
+  );
 
   @override
   bool isNull(int dbPtr, int handle, int colIndex) =>
@@ -1048,7 +1068,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
 
   @override
   Future<int> createPool(String path, int readerCount) async {
-    _pool = await bootWebLivePool(dbName: dbName, readerCount: readerCount);
+    _pool = await _bootLivePool(readerCount);
     await _ensureSqliteVersion();
     return 1;
   }
@@ -1063,7 +1083,9 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   int poolAcquireReader(int poolPtr) => _readerConn;
   @override
   Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
-          int poolPtr, int timeoutMs) async =>
+    int poolPtr,
+    int timeoutMs,
+  ) async =>
       // The web pool is a single per-instance connection that's always
       // available; there is no busy/closing contention to report.
       (readerPtr: _readerConn, status: PoolAcquireStatus.ok);
@@ -1076,6 +1098,12 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────
+
+  Future<WebLivePool> _bootLivePool(int readerCount) => bootWebLivePool(
+    dbName: dbName,
+    readerCount: readerCount,
+    onDatabaseChanged: () => _databaseChanged.add(null),
+  );
 
   Future<void> _ensurePool() async {
     final existing = _pool;
@@ -1094,10 +1122,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     // leak into the fresh worker (which would reject them with
     // UNKNOWN_HANDLE on next use).
     if (existing != null) _stmts.clear();
-    _pool = await bootWebLivePool(
-      dbName: dbName,
-      readerCount: DbasSqliteNativeInterface.workerPoolSize,
-    );
+    _pool = await _bootLivePool(DbasSqliteNativeInterface.workerPoolSize);
     await _ensureSqliteVersion();
   }
 
@@ -1132,8 +1157,9 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     try {
       if (!_poolQuiescent) {
         final idle = _quiescent ??= Completer<void>();
+        final drainTimeout = _teardownDrainTimeout;
         try {
-          await idle.future.timeout(_teardownDrainTimeout);
+          await idle.future.timeout(drainTimeout);
         } on TimeoutException {
           // Reported, not silent. Past this line the destructive op runs
           // anyway and [_teardownLivePool] destroys the pool, so whatever
@@ -1153,7 +1179,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
           // sink is dropped whenever no VM service client is subscribed.
           DbasSqlite.reportDiagnosticInternal(
             'web: the pool quiescence drain timed out after '
-            '${_teardownDrainTimeout.inMilliseconds}ms with '
+            '${drainTimeout.inMilliseconds}ms with '
             '_inFlightCalls=$_inFlightCalls, _stmts=${_stmts.length}, '
             '_inFlightFinalizes=$_inFlightFinalizes. The destructive '
             'operation proceeds and the live pool is destroyed, so anything '
@@ -1209,10 +1235,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   Future<void> debugSwapLivePoolPreservingStatements() async {
     final old = _pool;
     if (old != null) await old.close();
-    _pool = await bootWebLivePool(
-      dbName: dbName,
-      readerCount: DbasSqliteNativeInterface.workerPoolSize,
-    );
+    _pool = await _bootLivePool(DbasSqliteNativeInterface.workerPoolSize);
   }
 
   /// Runs [action] against a transient pool that is NOT shared with
@@ -1235,7 +1258,8 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   /// `dart:developer` rather than rethrown, so callers see the real
   /// root cause instead of a downstream cleanup error.
   Future<T> _withTempPool<T>(
-      Future<T> Function(DbasSqliteWebPool pool) action) async {
+    Future<T> Function(DbasSqliteWebPool pool) action,
+  ) async {
     final pool = await DbasSqliteWebPool.create(dbName: dbName);
     try {
       return await action(pool);

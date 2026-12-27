@@ -51,13 +51,17 @@ void main() {
       // first single-row step — so the post-swap step actually hits the
       // pool rather than draining a buffered chunk.
       await web.executeSql(
-          dbPtr, 'CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)');
+        dbPtr,
+        'CREATE TABLE t (id INTEGER PRIMARY KEY, v TEXT)',
+      );
       for (var i = 0; i < 20; i++) {
         await web.executeSql(dbPtr, "INSERT INTO t (id, v) VALUES ($i, 'v$i')");
       }
 
-      final prep =
-          await web.prepareQuery(dbPtr, 'SELECT id, v FROM t ORDER BY id');
+      final prep = await web.prepareQuery(
+        dbPtr,
+        'SELECT id, v FROM t ORDER BY id',
+      );
       expect(prep.handle, isNot(0));
 
       final cache = RowData();
@@ -72,17 +76,26 @@ void main() {
 
       // The next step routes through the statement's owning (closed) pool.
       rc = await web.readRowAndCache(dbPtr, prep.handle, cache);
-      expect(rc, isNot(sqliteRow),
-          reason: 'a step on a closed owning pool must fail');
+      expect(
+        rc,
+        isNot(sqliteRow),
+        reason: 'a step on a closed owning pool must fail',
+      );
 
       final err = (web.getLastDbError(dbPtr) ?? '').toLowerCase();
       // DISCRIMINATING: with the fix, routing to the owning (closed) pool
       // yields a "closed" error. Pre-fix, the step routed to the NEW pool
       // and surfaced the misleading "unknown ... cursor".
-      expect(err, contains('closed'),
-          reason: 'expected a pool-closed error, got: "$err"');
-      expect(err, isNot(contains('unknown')),
-          reason: 'stale cursor must NOT route to the new pool: "$err"');
+      expect(
+        err,
+        contains('closed'),
+        reason: 'expected a pool-closed error, got: "$err"',
+      );
+      expect(
+        err,
+        isNot(contains('unknown')),
+        reason: 'stale cursor must NOT route to the new pool: "$err"',
+      );
 
       // Cleanup. finalizeStmt is tolerant of the closed owning pool.
       await web.finalizeStmt(dbPtr, prep.handle);

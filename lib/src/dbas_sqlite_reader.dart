@@ -324,8 +324,9 @@ class DbasSqliteReader {
   /// returning them with `hasMore: false` would report a truncated batch
   /// as a completed one, and returning them with `hasMore: true` would
   /// invite a follow-up call on a finalized statement.
-  Future<({List<Map<String, ColumnData>> rows, bool hasMore})> readRows(
-      [int amount = 50]) async {
+  Future<({List<Map<String, ColumnData>> rows, bool hasMore})> readRows([
+    int amount = 50,
+  ]) async {
     final rows = <Map<String, ColumnData>>[];
     if (amount <= 0) return (rows: rows, hasMore: false);
     bool hasMore = false;
@@ -403,7 +404,9 @@ class DbasSqliteReader {
   ///
   /// Test-path only. Production never reaches this frame.
   Future<int> _stepThroughHook(
-      Future<int> step, Future<void> Function() hook) async {
+    Future<int> step,
+    Future<void> Function() hook,
+  ) async {
     // Yield BEFORE calling the hook. An `async` body runs synchronously
     // up to its first `await`, so without this the hook would run before
     // [_publishStep] had added this future to [_inFlightSteps] — and a
@@ -496,9 +499,16 @@ class DbasSqliteReader {
     final parsed = DateTime.parse(_column(idx)?.value?.toString() ?? '');
     return parsed.isUtc
         ? parsed
-        : DateTime.utc(parsed.year, parsed.month, parsed.day, parsed.hour,
-            parsed.minute, parsed.second, parsed.millisecond,
-            parsed.microsecond);
+        : DateTime.utc(
+            parsed.year,
+            parsed.month,
+            parsed.day,
+            parsed.hour,
+            parsed.minute,
+            parsed.second,
+            parsed.millisecond,
+            parsed.microsecond,
+          );
   }
 
   DateTime? getColumnNullableDateTime(int idx) =>
@@ -531,7 +541,10 @@ class DbasSqliteReader {
     int seconds = 0;
     int milliseconds = 0;
     if (parts.length > 2) {
-      final secParts = parts[2].split('.').where((s) => s.trim().isNotEmpty).toList();
+      final secParts = parts[2]
+          .split('.')
+          .where((s) => s.trim().isNotEmpty)
+          .toList();
       seconds = parsePart(secParts.first, 'seconds');
       if (secParts.length > 1) {
         milliseconds = parsePart(

@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.12.0 - 2026-12-27
+
+**Web users should update: 2.11.0 and earlier can destroy or lose data.**
+After the update, ask users to reload tabs that are still open. Two tabs
+that still run an older version can go on damaging the database.
+
+Existing Dart code keeps compiling. Bundles DBAS.SQLite 4.9.1.
+
+### Fixed (web)
+
+- **Full storage no longer damages the database.** The call fails with
+  `sqliteCode` 13 (`DbasSqliteSubCategory.diskFull`).
+- **Two tabs no longer destroy the database.** They take turns.
+- **Committed rows no longer disappear** when workers die or the
+  write-ahead log grows large.
+- Opening a database right after the previous page was killed no longer
+  fails with "disk I/O error".
+- In Firefox and Safari, a reader that is still open no longer returns rows
+  written after it started.
+- `getContent()` and `streamCopyDb()` fail instead of returning an
+  incomplete copy.
+
+### Added
+
+- **Several tabs can use one web database.** Nothing to set up. See
+  "Several Tabs (Web)" in the README.
+- **`DbasSqlite.onDatabaseChanged`**, a stream that fires on web when this
+  tab gets the database back after another tab used it. It never fires on
+  native.
+- **Two error codes (web)**: `databaseInUse`, when another tab held the
+  database for 10 seconds, and `databaseReplaced`, when another tab deleted
+  or replaced it.
+- **`phonetic(text, language)` in SQL**, on every platform, for `en-US` and
+  `pt-BR`. It gives equal keys to words that sound alike and can be indexed.
+- README section on search: accents, text inside words, similar spelling
+  and sound.
+
+### Changed behaviour
+
+- **Web: writing while a reader is open works**, `executeScript` included,
+  also without the connection pool. It used to fail with `SQLITE_BUSY`. A
+  half-read write, such as `INSERT … RETURNING`, still does.
+- Firefox and Safari: with the connection pool, a reader opened outside a
+  transaction no longer sees uncommitted rows or temporary tables, and cannot
+  write. Chromium already worked this way.
+- Web: a call can now wait for another tab, and fails with `databaseInUse`
+  after 10 seconds. It has run nothing.
+- Web: a tab running this version and one running 2.11.0 refuse each other
+  until the old one is reloaded.
+- Web: failed prepares report `sqliteCode` and `sqliteUniqueCode`.
+- A failed bind reports its own error instead of an older one, natively too.
+  For an unknown named parameter, `sqliteUniqueCode` is now 25 and no longer
+  null.
+- Web: the `-wal` file can grow while a reader stays open during writes. It
+  shrinks at the first commit after that reader closes.
+- Web: a small file, `<name>.db.generation`, stays in browser storage beside a
+  database that was attached, copied or dropped.
+- 2.11.0 and earlier cannot write to a table that has an index on
+  `phonetic()`. Drop such indexes before going back.
+
 ## 2.11.0 - 2026-12-23
 
 **Runs on Android 7.0 (API 24) and up; previously Android 15 (API 35).**

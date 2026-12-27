@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 
 import 'package:dbas_sqlite/src/dbas_sqlite.dart';
 import 'package:dbas_sqlite/src/dbas_sqlite_row_cache.dart';
+import 'package:dbas_sqlite/src/exceptions/dbas_sqlite_exception.dart';
 import 'package:dbas_sqlite/src/stub/dbas_sqlite_db_stub.dart'
     show sqliteRow, sqliteDone;
 
@@ -48,7 +49,10 @@ extension type _JsPool._(JSObject _) implements JSObject {
   external JSPromise<JSAny?> query(JSString sql, JSAny? params);
   external JSPromise<JSObject> streamPrepare(JSString role, JSString sql);
   external JSPromise<JSObject> streamBind(
-      JSAny cursor, JSAny param, JSAny? value);
+    JSAny cursor,
+    JSAny param,
+    JSAny? value,
+  );
   external JSPromise<JSObject> streamReadRow(JSAny cursor);
   external JSPromise<JSObject> streamReadRows(JSAny cursor, JSNumber maxRows);
   external JSPromise<JSObject> streamAffectedRows(JSAny cursor);
@@ -70,7 +74,9 @@ Future<void>? _libLoad;
 /// invoked when a worker calls it, never here.
 Future<void> _ensureLibLoaded() {
   if (globalContext.has('createPool')) return Future<void>.value();
-  return _libLoad ??= _injectScript(web.URL(_libAsset, web.window.location.href).href);
+  return _libLoad ??= _injectScript(
+    web.URL(_libAsset, web.window.location.href).href,
+  );
 }
 
 Future<void> _injectScript(String url) {
@@ -80,33 +86,37 @@ Future<void> _injectScript(String url) {
     ..type = 'text/javascript'
     ..async = true;
   script.addEventListener(
-      'load',
-      (web.Event _) {
-        if (!completer.isCompleted) completer.complete();
-      }.toJS);
+    'load',
+    (web.Event _) {
+      if (!completer.isCompleted) completer.complete();
+    }.toJS,
+  );
   script.addEventListener(
-      'error',
-      (web.Event _) {
-        if (!completer.isCompleted) {
-          completer.completeError(
-              StateError('Failed to load dbas_sqlite.js from "$url"'));
-        }
-      }.toJS);
+    'error',
+    (web.Event _) {
+      if (!completer.isCompleted) {
+        completer.completeError(
+          StateError('Failed to load dbas_sqlite.js from "$url"'),
+        );
+      }
+    }.toJS,
+  );
   web.document.head!.appendChild(script);
   return completer.future;
 }
 
-/// Converts a JS promise rejection into a [DbasSqliteWebWorkerError],
-/// reading the worker's `{code, message, rc, extendedRc}` envelope (or a
-/// pool-level `Error` carrying `.code`) when present. Defensive: any
-/// non-object rejection falls back to its string form.
-DbasSqliteWebWorkerError _toWorkerError(Object e) {
-  // Already a typed worker error (an inner defensive throw from one of the
+/// Converts a JS promise rejection into its [webPoolError], reading the
+/// worker's `{code, message, rc, extendedRc}` envelope (or a pool-level
+/// `Error` carrying `.code`) when present. Defensive: any non-object
+/// rejection falls back to its string form.
+Exception _toWorkerError(Object e) {
+  // Already a typed error (an inner defensive throw from one of the
   // stream* methods) — return it as-is. Without this, the `e as JSObject`
   // read below would silently yield null fields on web (a Dart object is a
   // JS object at runtime but has no `code`/`rc` properties), stripping the
   // SQLite codes the public DbasSqliteException relies on.
   if (e is DbasSqliteWebWorkerError) return e;
+  if (e is DbasSqliteException) return e;
   String? code;
   String? message;
   int? rc;
@@ -114,9 +124,13 @@ DbasSqliteWebWorkerError _toWorkerError(Object e) {
   try {
     final o = e as JSObject;
     final codeV = o.getProperty<JSAny?>('code'.toJS);
-    if (codeV != null && codeV.isA<JSString>()) code = (codeV as JSString).toDart;
+    if (codeV != null && codeV.isA<JSString>()) {
+      code = (codeV as JSString).toDart;
+    }
     final msgV = o.getProperty<JSAny?>('message'.toJS);
-    if (msgV != null && msgV.isA<JSString>()) message = (msgV as JSString).toDart;
+    if (msgV != null && msgV.isA<JSString>()) {
+      message = (msgV as JSString).toDart;
+    }
     final rcV = o.getProperty<JSAny?>('rc'.toJS);
     if (rcV != null && rcV.isA<JSNumber>()) rc = (rcV as JSNumber).toDartInt;
     final extV = o.getProperty<JSAny?>('extendedRc'.toJS);
@@ -126,9 +140,12 @@ DbasSqliteWebWorkerError _toWorkerError(Object e) {
   } catch (_) {
     // Not a structured JS error object — fall through to toString below.
   }
-  final text = '${code != null ? '[$code] ' : ''}${message ?? e.toString()}';
-  return DbasSqliteWebWorkerError(text,
-      sqliteCode: rc, sqliteUniqueCode: extendedRc);
+  return webPoolError(
+    code,
+    message ?? e.toString(),
+    rc: rc,
+    extendedRc: extendedRc,
+  );
 }
 
 /// True if [e] is a JS error object carrying the exact `.code`. Used to
@@ -195,29 +212,42 @@ class DbasSqliteWebReaderPool implements WebLivePool {
   /// Loads the lib (once), creates the pool for [dbName] with
   /// [readerCount] readers, and waits for the init handshake. Throws if
   /// the writer worker failed to initialize (the caller falls back to a
-  /// single worker).
+  /// single worker), or a [DbasSqliteException] if another tab has the
+  /// database.
   static Future<DbasSqliteWebReaderPool> create({
     required String dbName,
     required int readerCount,
+    required void Function() onDatabaseChanged,
   }) async {
     await _ensureLibLoaded();
     final base = web.window.location.href;
+    // `whenReady` never rejects, and a pool that is only waiting for another
+    // tab has no dead worker, so this event is what tells.
+    JSObject? inUse;
     final options = JSObject()
       ..setProperty('dbName'.toJS, dbName.toJS)
       ..setProperty('workerUrl'.toJS, web.URL(_workerAsset, base).href.toJS)
       ..setProperty('libUrl'.toJS, web.URL(_libAsset, base).href.toJS)
       ..setProperty('readerCount'.toJS, readerCount.toJS)
       ..setProperty(
-          'onError'.toJS,
-          ((JSObject ev) {
-            // Best-effort observability — pool-internal events
-            // (init/crash/respawn). Never throws back into the pool.
-            developer.log(
-              'web pool event: ${(_JsObj._(ev)['code'] as JSString?)?.toDart} '
-              '${(_JsObj._(ev)['message'] as JSString?)?.toDart ?? ''}',
-              name: 'dbas_sqlite.pool',
-            );
-          }).toJS);
+        'onDatabaseChanged'.toJS,
+        ((JSObject _) {
+          onDatabaseChanged();
+        }).toJS,
+      )
+      ..setProperty(
+        'onError'.toJS,
+        ((JSObject ev) {
+          if (_jsErrorCodeIs(ev, 'DATABASE_IN_USE')) inUse = ev;
+          // Best-effort observability — pool-internal events
+          // (init/crash/respawn). Never throws back into the pool.
+          developer.log(
+            'web pool event: ${(_JsObj._(ev)['code'] as JSString?)?.toDart} '
+            '${(_JsObj._(ev)['message'] as JSString?)?.toDart ?? ''}',
+            name: 'dbas_sqlite.pool',
+          );
+        }).toJS,
+      );
 
     final pool = _jsCreatePool(options);
     await pool.whenReady().toDart;
@@ -225,12 +255,17 @@ class DbasSqliteWebReaderPool implements WebLivePool {
     // Surface a dead writer as a creation failure so the caller can fall
     // back to the single-worker path instead of handing out a pool whose
     // every write rejects with WRITER_DEAD.
-    if (_writerIsDead(pool.getWorkerStatus())) {
+    final waitedFor = inUse;
+    if (waitedFor != null || _writerIsDead(pool.getWorkerStatus())) {
       try {
         await pool.close().toDart;
-      } catch (_) {/* best-effort */}
+      } catch (_) {
+        /* best-effort */
+      }
+      if (waitedFor != null) throw _toWorkerError(waitedFor);
       throw StateError(
-          'createPool: writer worker failed to initialize for "$dbName"');
+        'createPool: writer worker failed to initialize for "$dbName"',
+      );
     }
     return DbasSqliteWebReaderPool._(pool);
   }
@@ -293,22 +328,27 @@ class DbasSqliteWebReaderPool implements WebLivePool {
 
   @override
   Future<({Object cursor, int columnCount, List<String> columnNames})>
-      streamPrepare(bool writer, String sql) async {
+  streamPrepare(bool writer, String sql) async {
     _ensureOpen();
     try {
-      final res =
-          await _pool.streamPrepare(writer ? 'writer'.toJS : 'reader'.toJS, sql.toJS).toDart;
+      final res = await _pool
+          .streamPrepare(writer ? 'writer'.toJS : 'reader'.toJS, sql.toJS)
+          .toDart;
       final o = _JsObj._(res);
       final cursor = o['cursor'];
       if (cursor == null || cursor.isUndefinedOrNull) {
-        throw DbasSqliteWebWorkerError('streamPrepare: response missing cursor');
+        throw DbasSqliteWebWorkerError(
+          'streamPrepare: response missing cursor',
+        );
       }
       final cc = (o['columnCount'] as JSNumber?)?.toDartInt ?? 0;
       final names = <String>[];
       final namesRaw = o['columnNames'];
       if (namesRaw != null && namesRaw.isA<JSArray>()) {
         for (final n in (namesRaw as JSArray<JSAny?>).toDart) {
-          names.add((n != null && n.isA<JSString>()) ? (n as JSString).toDart : '');
+          names.add(
+            (n != null && n.isA<JSString>()) ? (n as JSString).toDart : '',
+          );
         }
       }
       return (cursor: cursor as Object, columnCount: cc, columnNames: names);
@@ -332,7 +372,9 @@ class DbasSqliteWebReaderPool implements WebLivePool {
 
   @override
   Future<({int rc, List<ColumnData>? columns})> streamReadRow(
-      Object cursor, List<String> columnNames) async {
+    Object cursor,
+    List<String> columnNames,
+  ) async {
     _ensureOpen();
     try {
       final res = await _pool.streamReadRow(cursor as JSAny).toDart;
@@ -340,13 +382,17 @@ class DbasSqliteWebReaderPool implements WebLivePool {
       final rc = (o['rc'] as JSNumber?)?.toDartInt ?? -1;
       if (rc == sqliteDone) return (rc: rc, columns: null);
       if (rc != sqliteRow) {
-        throw DbasSqliteWebWorkerError('streamReadRow: unexpected rc=$rc',
-            sqliteCode: rc);
+        throw DbasSqliteWebWorkerError(
+          'streamReadRow: unexpected rc=$rc',
+          sqliteCode: rc,
+        );
       }
       final rowRaw = o['row'];
       if (rowRaw == null || rowRaw.isUndefinedOrNull) {
-        throw DbasSqliteWebWorkerError('streamReadRow: rc=100 but no row',
-            sqliteCode: rc);
+        throw DbasSqliteWebWorkerError(
+          'streamReadRow: rc=100 but no row',
+          sqliteCode: rc,
+        );
       }
       return (rc: rc, columns: _row(rowRaw as JSObject, columnNames));
     } catch (e) {
@@ -356,11 +402,15 @@ class DbasSqliteWebReaderPool implements WebLivePool {
 
   @override
   Future<({List<List<ColumnData>> rows, bool hasMore})> streamReadRows(
-      Object cursor, List<String> columnNames, int maxRows) async {
+    Object cursor,
+    List<String> columnNames,
+    int maxRows,
+  ) async {
     _ensureOpen();
     try {
-      final res =
-          await _pool.streamReadRows(cursor as JSAny, maxRows.toJS).toDart;
+      final res = await _pool
+          .streamReadRows(cursor as JSAny, maxRows.toJS)
+          .toDart;
       final o = _JsObj._(res);
       final hasMore = (o['hasMore'] as JSBoolean?)?.toDart ?? false;
       final rows = <List<ColumnData>>[];
@@ -368,8 +418,12 @@ class DbasSqliteWebReaderPool implements WebLivePool {
       if (rowsRaw != null && rowsRaw.isA<JSArray>()) {
         for (final r in (rowsRaw as JSArray<JSAny?>).toDart) {
           if (r == null || r.isUndefinedOrNull) {
-            rows.add(List.filled(
-                columnNames.length, ColumnData(type: 5, isNull: true)));
+            rows.add(
+              List.filled(
+                columnNames.length,
+                ColumnData(type: 5, isNull: true),
+              ),
+            );
           } else {
             rows.add(_row(r as JSObject, columnNames));
           }
@@ -438,8 +492,11 @@ class DbasSqliteWebReaderPool implements WebLivePool {
     } catch (e) {
       // Finalize is a cleanup step; the pool's own close() reclaims any
       // straggler. Surface via log rather than throwing from teardown.
-      developer.log('streamFinalize failed (cursor=$cursor)',
-          name: 'dbas_sqlite.pool', error: _toWorkerError(e));
+      developer.log(
+        'streamFinalize failed (cursor=$cursor)',
+        name: 'dbas_sqlite.pool',
+        error: _toWorkerError(e),
+      );
     }
   }
 
@@ -486,8 +543,12 @@ class DbasSqliteWebReaderPool implements WebLivePool {
       // then races files the outgoing workers may still own. Nothing
       // downstream can detect that, so this report is the only signal
       // there is.
-      developer.log('web reader pool close failed (id=$poolId)',
-          name: 'dbas_sqlite.pool', error: e, stackTrace: st);
+      developer.log(
+        'web reader pool close failed (id=$poolId)',
+        name: 'dbas_sqlite.pool',
+        error: e,
+        stackTrace: st,
+      );
       DbasSqlite.reportDiagnosticInternal(
         'web: tearing down reader pool $poolId failed ($e). The close is '
         'MEMOIZED, so it is never retried and every later caller joins this '
@@ -504,8 +565,7 @@ class DbasSqliteWebReaderPool implements WebLivePool {
 /// connection, no SAB) to [WebLivePool]. Used when the page is not
 /// cross-origin isolated (no `SharedArrayBuffer`) or if multi-worker pool
 /// creation fails. The [writer] role is ignored — one connection serves
-/// reads and writes — so it keeps the pre-pool behaviour (including the
-/// write-while-read limitation), letting the app still run.
+/// reads and writes.
 ///
 /// The cursor token is the worker's raw statement handle (a JS BigInt),
 /// passed straight back to the underlying pool's rawHandle methods.
@@ -526,7 +586,7 @@ class _SingleWorkerLivePool implements WebLivePool {
 
   @override
   Future<({Object cursor, int columnCount, List<String> columnNames})>
-      streamPrepare(bool writer, String sql) async {
+  streamPrepare(bool writer, String sql) async {
     final prep = await _pool.prepareQueryStream(sql);
     return (
       cursor: prep.rawHandle as Object,
@@ -541,13 +601,16 @@ class _SingleWorkerLivePool implements WebLivePool {
 
   @override
   Future<({int rc, List<ColumnData>? columns})> streamReadRow(
-          Object cursor, List<String> columnNames) =>
-      _pool.readRow(cursor as JSAny, columnNames);
+    Object cursor,
+    List<String> columnNames,
+  ) => _pool.readRow(cursor as JSAny, columnNames);
 
   @override
   Future<({List<List<ColumnData>> rows, bool hasMore})> streamReadRows(
-          Object cursor, List<String> columnNames, int maxRows) =>
-      _pool.readRows(cursor as JSAny, columnNames, maxRows);
+    Object cursor,
+    List<String> columnNames,
+    int maxRows,
+  ) => _pool.readRows(cursor as JSAny, columnNames, maxRows);
 
   @override
   Future<int> streamAffectedRows(Object cursor) =>
@@ -568,15 +631,25 @@ class _SingleWorkerLivePool implements WebLivePool {
 /// Boots the live read/write pool for [dbName]. Prefers the multi-worker
 /// `createPool` pool (true read/write concurrency) when the page is
 /// cross-origin isolated; falls back to a single worker otherwise, or if
-/// multi-worker creation fails for any reason — so the app always comes up.
+/// multi-worker creation fails. Another tab having the database is not such a
+/// failure: a single worker would have to wait for that tab just the same.
+///
+/// [onDatabaseChanged] is called when this tab gets the database back after
+/// another tab used it.
 Future<WebLivePool> bootWebLivePool({
   required String dbName,
   required int readerCount,
+  required void Function() onDatabaseChanged,
 }) async {
   if (_crossOriginIsolated) {
     try {
       return await DbasSqliteWebReaderPool.create(
-          dbName: dbName, readerCount: readerCount);
+        dbName: dbName,
+        readerCount: readerCount,
+        onDatabaseChanged: onDatabaseChanged,
+      );
+    } on DbasSqliteException {
+      rethrow;
     } catch (e, st) {
       // POOL_ALREADY_ACTIVE is a STRUCTURAL programming error (a live
       // pool for this dbName already exists — the prior pool's close()
@@ -588,9 +661,8 @@ Future<WebLivePool> bootWebLivePool({
       if (_jsErrorCodeIs(e, 'POOL_ALREADY_ACTIVE')) rethrow;
       developer.log(
         'multi-worker pool init FAILED for "$dbName" — falling back to a '
-        'single worker (no read/write concurrency; the write-while-read '
-        'SQLITE_BUSY can recur). Is the rebuilt dbas_sqlite.js bundle copied '
-        'into web/libs/?',
+        'single worker (no read/write concurrency). Is the rebuilt '
+        'dbas_sqlite.js bundle copied into web/libs/?',
         name: 'dbas_sqlite.lifecycle',
         error: e,
         stackTrace: st,
@@ -600,17 +672,17 @@ Future<WebLivePool> bootWebLivePool({
     // The multi-worker pool needs SharedArrayBuffer, which needs the page
     // to be cross-origin isolated (COOP/COEP headers). `flutter run -d
     // chrome` does NOT set those by default — pass --web-header flags (see
-    // README) or serve behind a proxy that does. Logged at the lifecycle
-    // channel so it shows up next to the SQLITE_BUSY it explains.
+    // README) or serve behind a proxy that does.
     developer.log(
       'page is NOT cross-origin isolated (crossOriginIsolated=false) → '
       'SharedArrayBuffer unavailable → multi-worker read/write pool cannot '
-      'run for "$dbName". Falling back to a SINGLE worker, which keeps the '
-      'old write-while-read SQLITE_BUSY limitation. Serve with '
-      'Cross-Origin-Opener-Policy=same-origin + '
-      'Cross-Origin-Embedder-Policy=require-corp to enable the fix.',
+      'run for "$dbName". Falling back to a SINGLE worker (no read/write '
+      'concurrency). Serve with Cross-Origin-Opener-Policy=same-origin + '
+      'Cross-Origin-Embedder-Policy=require-corp to enable the pool.',
       name: 'dbas_sqlite.lifecycle',
     );
   }
-  return _SingleWorkerLivePool(await DbasSqliteWebPool.create(dbName: dbName));
+  final pool = await DbasSqliteWebPool.create(dbName: dbName);
+  pool.onDatabaseChanged = onDatabaseChanged;
+  return _SingleWorkerLivePool(pool);
 }

@@ -32,8 +32,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   Future attachStreamDb(String fileName, Stream<List<int>> stream) =>
       throw UnsupportedError(_msg);
   @override
-  Future<List<int>> getContent(String fileName) =>
-      throw UnsupportedError(_msg);
+  Future<List<int>> getContent(String fileName) => throw UnsupportedError(_msg);
   @override
   Future<void> streamCopyDb(String src, String dest) =>
       throw UnsupportedError(_msg);
@@ -41,8 +40,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   Future<void> dropDb(String fileName) => throw UnsupportedError(_msg);
 
   @override
-  Future<int> executeSql(int dbPtr, String sql) =>
-      throw UnsupportedError(_msg);
+  Future<int> executeSql(int dbPtr, String sql) => throw UnsupportedError(_msg);
   @override
   Future<int> closeDb(int dbPtr, {bool checkpoint = false}) =>
       throw UnsupportedError(_msg);
@@ -62,15 +60,13 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   @override
   String? getDbFileName(int dbPtr) => throw UnsupportedError(_msg);
   @override
-  Future<int> setBusyTimeout(int dbPtr, int ms) =>
-      throw UnsupportedError(_msg);
+  Future<int> setBusyTimeout(int dbPtr, int ms) => throw UnsupportedError(_msg);
   @override
   Future<int> enableWal(int dbPtr) => throw UnsupportedError(_msg);
 
   @override
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(int dbPtr, String sql) =>
-          throw UnsupportedError(_msg);
+  prepareQuery(int dbPtr, String sql) => throw UnsupportedError(_msg);
   @override
   Future<int> finalizeStmt(int dbPtr, int handle) =>
       throw UnsupportedError(_msg);
@@ -122,14 +118,22 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   Future<int> bindNameFloat(int dbPtr, int handle, String name, double value) =>
       throw UnsupportedError(_msg);
   @override
-  Future<int> bindNameDouble(int dbPtr, int handle, String name, double value) =>
-      throw UnsupportedError(_msg);
+  Future<int> bindNameDouble(
+    int dbPtr,
+    int handle,
+    String name,
+    double value,
+  ) => throw UnsupportedError(_msg);
   @override
   Future<int> bindNameText(int dbPtr, int handle, String name, String value) =>
       throw UnsupportedError(_msg);
   @override
-  Future<int> bindNameBlob(int dbPtr, int handle, String name, List<int> value) =>
-      throw UnsupportedError(_msg);
+  Future<int> bindNameBlob(
+    int dbPtr,
+    int handle,
+    String name,
+    List<int> value,
+  ) => throw UnsupportedError(_msg);
 
   @override
   bool isNull(int dbPtr, int handle, int colIndex) =>
@@ -173,8 +177,9 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   int poolAcquireReader(int poolPtr) => throw UnsupportedError(_msg);
   @override
   Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
-          int poolPtr, int timeoutMs) =>
-      throw UnsupportedError(_msg);
+    int poolPtr,
+    int timeoutMs,
+  ) => throw UnsupportedError(_msg);
   @override
   void poolReleaseReader(int poolPtr, int readerPtr) =>
       throw UnsupportedError(_msg);

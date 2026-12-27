@@ -195,18 +195,21 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
   @override
   Future<int> closeDb(int dbPtr, {bool checkpoint = false}) async {
     return await _dispatch('closeDb', {
-      'dbPtr': dbPtr,
-      'checkpoint': checkpoint ? 1 : 0,
-    }) as int;
+          'dbPtr': dbPtr,
+          'checkpoint': checkpoint ? 1 : 0,
+        })
+        as int;
   }
 
   // ── Statement (worker-dispatched) ───────────────────────────────────
 
   @override
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(int dbPtr, String sql) async {
-    final result =
-        await _dispatch('prepareQuery', {'dbPtr': dbPtr, 'sql': sql});
+  prepareQuery(int dbPtr, String sql) async {
+    final result = await _dispatch('prepareQuery', {
+      'dbPtr': dbPtr,
+      'sql': sql,
+    });
     if (result is Map) {
       return (
         handle: (result['handle'] as num).toInt(),
@@ -221,13 +224,15 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
 
   @override
   Future<int> finalizeStmt(int dbPtr, int handle) async =>
-      await _dispatch('finalizeStmt',
-          {'dbPtr': dbPtr, 'handle': handle}) as int;
+      await _dispatch('finalizeStmt', {'dbPtr': dbPtr, 'handle': handle})
+          as int;
 
   @override
   Future<int> readRowAndCache(int dbPtr, int handle, RowData cache) async {
-    final result = await _dispatch(
-        'readRowAndCache', {'dbPtr': dbPtr, 'handle': handle});
+    final result = await _dispatch('readRowAndCache', {
+      'dbPtr': dbPtr,
+      'handle': handle,
+    });
     if (result is Map) {
       cache.updateFromReadRow(result);
       // Capture column names lazily; the worker also returns them.
@@ -254,9 +259,10 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
   }
 
   @override
-  Future<int> bindNull(int dbPtr, int handle, int index) =>
-      _bindDispatch('bindNull',
-          {'dbPtr': dbPtr, 'handle': handle, 'index': index});
+  Future<int> bindNull(int dbPtr, int handle, int index) => _bindDispatch(
+    'bindNull',
+    {'dbPtr': dbPtr, 'handle': handle, 'index': index},
+  );
 
   @override
   Future<int> bindInt(int dbPtr, int handle, int index, int value) =>
@@ -313,9 +319,10 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
       });
 
   @override
-  Future<int> bindNameNull(int dbPtr, int handle, String name) =>
-      _bindDispatch('bindNameNull',
-          {'dbPtr': dbPtr, 'handle': handle, 'name': name});
+  Future<int> bindNameNull(int dbPtr, int handle, String name) => _bindDispatch(
+    'bindNameNull',
+    {'dbPtr': dbPtr, 'handle': handle, 'name': name},
+  );
 
   @override
   Future<int> bindNameInt(int dbPtr, int handle, String name, int value) =>
@@ -345,13 +352,17 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
       });
 
   @override
-  Future<int> bindNameDouble(int dbPtr, int handle, String name, double value) =>
-      _bindDispatch('bindNameDouble', {
-        'dbPtr': dbPtr,
-        'handle': handle,
-        'name': name,
-        'value': value,
-      });
+  Future<int> bindNameDouble(
+    int dbPtr,
+    int handle,
+    String name,
+    double value,
+  ) => _bindDispatch('bindNameDouble', {
+    'dbPtr': dbPtr,
+    'handle': handle,
+    'name': name,
+    'value': value,
+  });
 
   @override
   Future<int> bindNameText(int dbPtr, int handle, String name, String value) =>
@@ -363,13 +374,17 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
       });
 
   @override
-  Future<int> bindNameBlob(int dbPtr, int handle, String name, List<int> value) =>
-      _bindDispatch('bindNameBlob', {
-        'dbPtr': dbPtr,
-        'handle': handle,
-        'name': name,
-        'value': value,
-      });
+  Future<int> bindNameBlob(
+    int dbPtr,
+    int handle,
+    String name,
+    List<int> value,
+  ) => _bindDispatch('bindNameBlob', {
+    'dbPtr': dbPtr,
+    'handle': handle,
+    'name': name,
+    'value': value,
+  });
 
   // ── Pool (mixed: blocking goes through worker, non-blocking sync) ───
 
@@ -381,8 +396,11 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
     if (_workers.length < wanted) {
       await _resizeWorkerPool(wanted);
     }
-    return await _dispatch(
-        'createPool', {'path': path, 'readerCount': readerCount}) as int;
+    return await _dispatch('createPool', {
+          'path': path,
+          'readerCount': readerCount,
+        })
+        as int;
   }
 
   @override
@@ -398,7 +416,9 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
 
   @override
   Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
-      int poolPtr, int timeoutMs) async {
+    int poolPtr,
+    int timeoutMs,
+  ) async {
     final result = await _dispatch('poolAcquireReaderBlocking', {
       'poolPtr': poolPtr,
       'timeoutMs': timeoutMs,
@@ -476,8 +496,10 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
       _ffi.enableWal(dbPtr);
 
   @override
-  int nativePrepareQuery(Pointer<DbasSqliteDbStruct> dbPtr, Pointer<Utf8> sql) =>
-      _ffi.prepareQuery(dbPtr, sql);
+  int nativePrepareQuery(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    Pointer<Utf8> sql,
+  ) => _ffi.prepareQuery(dbPtr, sql);
   @override
   int nativeFinalizeStmt(Pointer<DbasSqliteDbStruct> dbPtr, int handle) =>
       _ffi.finalizeStmt(dbPtr, handle);
@@ -486,138 +508,209 @@ class DbasSqliteNativeApp extends DbasSqliteNativeAppBase {
       _ffi.readRow(dbPtr, handle);
   @override
   Pointer<Utf8> nativeGetLastStmtError(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle) =>
-      _ffi.getLastStmtError(dbPtr, handle);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+  ) => _ffi.getLastStmtError(dbPtr, handle);
   @override
-  int nativeGetStmtAffectedRows(Pointer<DbasSqliteDbStruct> dbPtr, int handle) =>
-      _ffi.getStmtAffectedRows(dbPtr, handle);
+  int nativeGetStmtAffectedRows(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+  ) => _ffi.getStmtAffectedRows(dbPtr, handle);
   @override
   int nativeGetStmtLastInsertedId(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle) =>
-      _ffi.getStmtLastInsertedId(dbPtr, handle);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+  ) => _ffi.getStmtLastInsertedId(dbPtr, handle);
 
   @override
-  int nativeBindNull(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index) =>
-      _ffi.bindNull(dbPtr, handle, index);
+  int nativeBindNull(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+  ) => _ffi.bindNull(dbPtr, handle, index);
   @override
-  int nativeBindInt(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index,
-          int value) =>
-      _ffi.bindInt(dbPtr, handle, index, value);
+  int nativeBindInt(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    int value,
+  ) => _ffi.bindInt(dbPtr, handle, index, value);
   @override
-  int nativeBindInt64(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index,
-          int value) =>
-      _ffi.bindInt64(dbPtr, handle, index, value);
+  int nativeBindInt64(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    int value,
+  ) => _ffi.bindInt64(dbPtr, handle, index, value);
   @override
-  int nativeBindFloat(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index,
-          double value) =>
-      _ffi.bindFloat(dbPtr, handle, index, value);
+  int nativeBindFloat(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    double value,
+  ) => _ffi.bindFloat(dbPtr, handle, index, value);
   @override
-  int nativeBindDouble(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index,
-          double value) =>
-      _ffi.bindDouble(dbPtr, handle, index, value);
+  int nativeBindDouble(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    double value,
+  ) => _ffi.bindDouble(dbPtr, handle, index, value);
   @override
-  int nativeBindText(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index,
-          Pointer<Utf8> value) =>
-      _ffi.bindText(dbPtr, handle, index, value);
+  int nativeBindText(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    Pointer<Utf8> value,
+  ) => _ffi.bindText(dbPtr, handle, index, value);
   @override
-  int nativeBindBlob(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index,
-          Pointer<Uint8> value, int length) =>
-      _ffi.bindBlob(dbPtr, handle, index, value, length);
+  int nativeBindBlob(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    Pointer<Uint8> value,
+    int length,
+  ) => _ffi.bindBlob(dbPtr, handle, index, value, length);
 
   @override
   int nativeBindNameNull(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name) =>
-      _ffi.bindNameNull(dbPtr, handle, name);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+  ) => _ffi.bindNameNull(dbPtr, handle, name);
   @override
-  int nativeBindNameInt(Pointer<DbasSqliteDbStruct> dbPtr, int handle,
-          Pointer<Utf8> name, int value) =>
-      _ffi.bindNameInt(dbPtr, handle, name, value);
+  int nativeBindNameInt(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    int value,
+  ) => _ffi.bindNameInt(dbPtr, handle, name, value);
   @override
-  int nativeBindNameInt64(Pointer<DbasSqliteDbStruct> dbPtr, int handle,
-          Pointer<Utf8> name, int value) =>
-      _ffi.bindNameInt64(dbPtr, handle, name, value);
+  int nativeBindNameInt64(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    int value,
+  ) => _ffi.bindNameInt64(dbPtr, handle, name, value);
   @override
-  int nativeBindNameFloat(Pointer<DbasSqliteDbStruct> dbPtr, int handle,
-          Pointer<Utf8> name, double value) =>
-      _ffi.bindNameFloat(dbPtr, handle, name, value);
+  int nativeBindNameFloat(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    double value,
+  ) => _ffi.bindNameFloat(dbPtr, handle, name, value);
   @override
-  int nativeBindNameDouble(Pointer<DbasSqliteDbStruct> dbPtr, int handle,
-          Pointer<Utf8> name, double value) =>
-      _ffi.bindNameDouble(dbPtr, handle, name, value);
+  int nativeBindNameDouble(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    double value,
+  ) => _ffi.bindNameDouble(dbPtr, handle, name, value);
   @override
-  int nativeBindNameText(Pointer<DbasSqliteDbStruct> dbPtr, int handle,
-          Pointer<Utf8> name, Pointer<Utf8> value) =>
-      _ffi.bindNameText(dbPtr, handle, name, value);
+  int nativeBindNameText(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    Pointer<Utf8> value,
+  ) => _ffi.bindNameText(dbPtr, handle, name, value);
   @override
-  int nativeBindNameBlob(Pointer<DbasSqliteDbStruct> dbPtr, int handle,
-          Pointer<Utf8> name, Pointer<Uint8> value, int length) =>
-      _ffi.bindNameBlob(dbPtr, handle, name, value, length);
+  int nativeBindNameBlob(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    Pointer<Uint8> value,
+    int length,
+  ) => _ffi.bindNameBlob(dbPtr, handle, name, value, length);
 
   @override
-  int nativeIsNull(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex) =>
-      _ffi.isNull(dbPtr, handle, colIndex);
+  int nativeIsNull(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  ) => _ffi.isNull(dbPtr, handle, colIndex);
   @override
   Pointer<Utf8> nativeGetColumnText(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex) =>
-      _ffi.getColumnText(dbPtr, handle, colIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  ) => _ffi.getColumnText(dbPtr, handle, colIndex);
   @override
   int nativeGetColumnInt(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex) =>
-      _ffi.getColumnInt(dbPtr, handle, colIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  ) => _ffi.getColumnInt(dbPtr, handle, colIndex);
   @override
   int nativeGetColumnInt64(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex) =>
-      _ffi.getColumnInt64(dbPtr, handle, colIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  ) => _ffi.getColumnInt64(dbPtr, handle, colIndex);
   @override
   double nativeGetColumnFloat(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex) =>
-      _ffi.getColumnFloat(dbPtr, handle, colIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  ) => _ffi.getColumnFloat(dbPtr, handle, colIndex);
   @override
   double nativeGetColumnDouble(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex) =>
-      _ffi.getColumnDouble(dbPtr, handle, colIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  ) => _ffi.getColumnDouble(dbPtr, handle, colIndex);
   @override
   Pointer<Uint8> nativeGetColumnBlob(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int columnIndex) =>
-      _ffi.getColumnBlob(dbPtr, handle, columnIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int columnIndex,
+  ) => _ffi.getColumnBlob(dbPtr, handle, columnIndex);
   @override
   int nativeGetColumnBytes(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int columnIndex) =>
-      _ffi.getColumnBytes(dbPtr, handle, columnIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int columnIndex,
+  ) => _ffi.getColumnBytes(dbPtr, handle, columnIndex);
   @override
   Pointer<Utf8> nativeGetColumnName(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int columnIndex) =>
-      _ffi.getColumnName(dbPtr, handle, columnIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int columnIndex,
+  ) => _ffi.getColumnName(dbPtr, handle, columnIndex);
   @override
   int nativeGetColumnType(
-          Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex) =>
-      _ffi.getColumnType(dbPtr, handle, colIndex);
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  ) => _ffi.getColumnType(dbPtr, handle, colIndex);
   @override
   int nativeGetColumnCount(Pointer<DbasSqliteDbStruct> dbPtr, int handle) =>
       _ffi.getColumnCount(dbPtr, handle);
 
   @override
   Pointer<DbasSqlitePoolStruct> nativeCreatePool(
-          Pointer<Utf8> path, int readerCount) =>
-      _ffi.createPool(path, readerCount);
+    Pointer<Utf8> path,
+    int readerCount,
+  ) => _ffi.createPool(path, readerCount);
   @override
   Pointer<DbasSqliteDbStruct> nativePoolGetWriter(
-          Pointer<DbasSqlitePoolStruct> poolPtr) =>
-      _ffi.poolGetWriter(poolPtr);
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+  ) => _ffi.poolGetWriter(poolPtr);
   @override
   Pointer<DbasSqliteDbStruct> nativePoolAcquireReader(
-          Pointer<DbasSqlitePoolStruct> poolPtr) =>
-      _ffi.poolAcquireReader(poolPtr);
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+  ) => _ffi.poolAcquireReader(poolPtr);
   @override
   Pointer<DbasSqliteDbStruct> nativePoolAcquireReaderBlocking(
-          Pointer<DbasSqlitePoolStruct> poolPtr, int timeoutMs) =>
-      _ffi.poolAcquireReaderBlocking(poolPtr, timeoutMs);
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+    int timeoutMs,
+  ) => _ffi.poolAcquireReaderBlocking(poolPtr, timeoutMs);
   @override
   int nativePoolLastAcquireStatus() => _ffi.poolLastAcquireStatus();
   @override
-  void nativePoolReleaseReader(Pointer<DbasSqlitePoolStruct> poolPtr,
-          Pointer<DbasSqliteDbStruct> readerPtr) =>
-      _ffi.poolReleaseReader(poolPtr, readerPtr);
+  void nativePoolReleaseReader(
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+    Pointer<DbasSqliteDbStruct> readerPtr,
+  ) => _ffi.poolReleaseReader(poolPtr, readerPtr);
   @override
   void nativeClosePool(Pointer<DbasSqlitePoolStruct> poolPtr) =>
       _ffi.closePool(poolPtr);
@@ -658,7 +751,8 @@ class _MainIsolateFfi {
   // Connection lifecycle
   late final Pointer<DbasSqliteDbStruct> Function(Pointer<Utf8>) openDb;
   late final int Function(Pointer<DbasSqliteDbStruct>) isOpened;
-  late final int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>) executeSql;
+  late final int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>)
+  executeSql;
   late final int Function(Pointer<DbasSqliteDbStruct>, int) closeDb;
   late final Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>) getLastDbError;
   late final int Function(Pointer<DbasSqliteDbStruct>) getExtendedErrorCode;
@@ -670,260 +764,443 @@ class _MainIsolateFfi {
   late final int Function(Pointer<DbasSqliteDbStruct>) enableWal;
 
   // Statement lifecycle
-  late final int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>) prepareQuery;
+  late final int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>)
+  prepareQuery;
   late final int Function(Pointer<DbasSqliteDbStruct>, int) finalizeStmt;
   late final int Function(Pointer<DbasSqliteDbStruct>, int) readRow;
   late final Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int)
-      getLastStmtError;
+  getLastStmtError;
   late final int Function(Pointer<DbasSqliteDbStruct>, int) getStmtAffectedRows;
-  late final int Function(Pointer<DbasSqliteDbStruct>, int) getStmtLastInsertedId;
+  late final int Function(Pointer<DbasSqliteDbStruct>, int)
+  getStmtLastInsertedId;
 
   // Bindings (positional)
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int) bindNull;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int, int) bindInt;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int, int) bindInt64;
-  late final int Function(Pointer<DbasSqliteDbStruct>, int, int, double) bindFloat;
-  late final int Function(Pointer<DbasSqliteDbStruct>, int, int, double) bindDouble;
+  late final int Function(Pointer<DbasSqliteDbStruct>, int, int, double)
+  bindFloat;
+  late final int Function(Pointer<DbasSqliteDbStruct>, int, int, double)
+  bindDouble;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int, Pointer<Utf8>)
-      bindText;
+  bindText;
   late final int Function(
-      Pointer<DbasSqliteDbStruct>, int, int, Pointer<Uint8>, int) bindBlob;
+    Pointer<DbasSqliteDbStruct>,
+    int,
+    int,
+    Pointer<Uint8>,
+    int,
+  )
+  bindBlob;
 
   // Bindings (named)
   late final int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>)
-      bindNameNull;
+  bindNameNull;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, int)
-      bindNameInt;
+  bindNameInt;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, int)
-      bindNameInt64;
-  late final int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, double)
-      bindNameFloat;
-  late final int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, double)
-      bindNameDouble;
+  bindNameInt64;
   late final int Function(
-      Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, Pointer<Utf8>) bindNameText;
-  late final int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>,
-      Pointer<Uint8>, int) bindNameBlob;
+    Pointer<DbasSqliteDbStruct>,
+    int,
+    Pointer<Utf8>,
+    double,
+  )
+  bindNameFloat;
+  late final int Function(
+    Pointer<DbasSqliteDbStruct>,
+    int,
+    Pointer<Utf8>,
+    double,
+  )
+  bindNameDouble;
+  late final int Function(
+    Pointer<DbasSqliteDbStruct>,
+    int,
+    Pointer<Utf8>,
+    Pointer<Utf8>,
+  )
+  bindNameText;
+  late final int Function(
+    Pointer<DbasSqliteDbStruct>,
+    int,
+    Pointer<Utf8>,
+    Pointer<Uint8>,
+    int,
+  )
+  bindNameBlob;
 
   // Column accessors
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int) isNull;
   late final Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int, int)
-      getColumnText;
+  getColumnText;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int) getColumnInt;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int) getColumnInt64;
-  late final double Function(Pointer<DbasSqliteDbStruct>, int, int) getColumnFloat;
   late final double Function(Pointer<DbasSqliteDbStruct>, int, int)
-      getColumnDouble;
+  getColumnFloat;
+  late final double Function(Pointer<DbasSqliteDbStruct>, int, int)
+  getColumnDouble;
   late final Pointer<Uint8> Function(Pointer<DbasSqliteDbStruct>, int, int)
-      getColumnBlob;
+  getColumnBlob;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int) getColumnBytes;
   late final Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int, int)
-      getColumnName;
+  getColumnName;
   late final int Function(Pointer<DbasSqliteDbStruct>, int, int) getColumnType;
   late final int Function(Pointer<DbasSqliteDbStruct>, int) getColumnCount;
 
   // Connection pool
-  late final Pointer<DbasSqlitePoolStruct> Function(Pointer<Utf8>, int) createPool;
+  late final Pointer<DbasSqlitePoolStruct> Function(Pointer<Utf8>, int)
+  createPool;
   late final Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>)
-      poolGetWriter;
+  poolGetWriter;
   late final Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>)
-      poolAcquireReader;
+  poolAcquireReader;
   late final Pointer<DbasSqliteDbStruct> Function(
-      Pointer<DbasSqlitePoolStruct>, int) poolAcquireReaderBlocking;
+    Pointer<DbasSqlitePoolStruct>,
+    int,
+  )
+  poolAcquireReaderBlocking;
   late final int Function() poolLastAcquireStatus;
   late final void Function(
-      Pointer<DbasSqlitePoolStruct>, Pointer<DbasSqliteDbStruct>) poolReleaseReader;
+    Pointer<DbasSqlitePoolStruct>,
+    Pointer<DbasSqliteDbStruct>,
+  )
+  poolReleaseReader;
   late final void Function(Pointer<DbasSqlitePoolStruct>) closePool;
 
   _MainIsolateFfi(DynamicLibrary lib) {
-    getSqliteVersion = lib.lookupFunction<Pointer<Utf8> Function(),
-        Pointer<Utf8> Function()>('GetSqliteVersion');
+    getSqliteVersion = lib
+        .lookupFunction<Pointer<Utf8> Function(), Pointer<Utf8> Function()>(
+          'GetSqliteVersion',
+        );
     getAbiVersion = lib.lookupFunction<Uint32 Function(), int Function()>(
-        'GetAbiVersion');
+      'GetAbiVersion',
+    );
 
-    openDb = lib.lookupFunction<
-        Pointer<DbasSqliteDbStruct> Function(Pointer<Utf8>),
-        Pointer<DbasSqliteDbStruct> Function(Pointer<Utf8>)>('OpenDb');
-    isOpened = lib.lookupFunction<Uint8 Function(Pointer<DbasSqliteDbStruct>),
-        int Function(Pointer<DbasSqliteDbStruct>)>('IsOpened');
-    executeSql = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>),
-        int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>)>('ExecuteSql');
-    closeDb = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int)>('CloseDb');
-    getLastDbError = lib.lookupFunction<
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>),
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>)>('GetLastDbError');
-    getExtendedErrorCode = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>),
-        int Function(Pointer<DbasSqliteDbStruct>)>('GetExtendedErrorCode');
-    getAffectedRows = lib.lookupFunction<
-        Int64 Function(Pointer<DbasSqliteDbStruct>),
-        int Function(Pointer<DbasSqliteDbStruct>)>('GetAffectedRows');
-    getLastInsertedId = lib.lookupFunction<
-        Int64 Function(Pointer<DbasSqliteDbStruct>),
-        int Function(Pointer<DbasSqliteDbStruct>)>('GetLastInsertedId');
-    getTotalChanges = lib.lookupFunction<
-        Int64 Function(Pointer<DbasSqliteDbStruct>),
-        int Function(Pointer<DbasSqliteDbStruct>)>('GetTotalChanges');
-    getDbFileName = lib.lookupFunction<
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>),
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>)>('GetDbFileName');
-    setBusyTimeout = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int)>('SetBusyTimeout');
-    enableWal = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>),
-        int Function(Pointer<DbasSqliteDbStruct>)>('EnableWal');
+    openDb = lib
+        .lookupFunction<
+          Pointer<DbasSqliteDbStruct> Function(Pointer<Utf8>),
+          Pointer<DbasSqliteDbStruct> Function(Pointer<Utf8>)
+        >('OpenDb');
+    isOpened = lib
+        .lookupFunction<
+          Uint8 Function(Pointer<DbasSqliteDbStruct>),
+          int Function(Pointer<DbasSqliteDbStruct>)
+        >('IsOpened');
+    executeSql = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>),
+          int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>)
+        >('ExecuteSql');
+    closeDb = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int)
+        >('CloseDb');
+    getLastDbError = lib
+        .lookupFunction<
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>),
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>)
+        >('GetLastDbError');
+    getExtendedErrorCode = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>),
+          int Function(Pointer<DbasSqliteDbStruct>)
+        >('GetExtendedErrorCode');
+    getAffectedRows = lib
+        .lookupFunction<
+          Int64 Function(Pointer<DbasSqliteDbStruct>),
+          int Function(Pointer<DbasSqliteDbStruct>)
+        >('GetAffectedRows');
+    getLastInsertedId = lib
+        .lookupFunction<
+          Int64 Function(Pointer<DbasSqliteDbStruct>),
+          int Function(Pointer<DbasSqliteDbStruct>)
+        >('GetLastInsertedId');
+    getTotalChanges = lib
+        .lookupFunction<
+          Int64 Function(Pointer<DbasSqliteDbStruct>),
+          int Function(Pointer<DbasSqliteDbStruct>)
+        >('GetTotalChanges');
+    getDbFileName = lib
+        .lookupFunction<
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>),
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>)
+        >('GetDbFileName');
+    setBusyTimeout = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int)
+        >('SetBusyTimeout');
+    enableWal = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>),
+          int Function(Pointer<DbasSqliteDbStruct>)
+        >('EnableWal');
 
-    prepareQuery = lib.lookupFunction<
-        Uint64 Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>),
-        int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>)>('PrepareQuery');
-    finalizeStmt = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64),
-        int Function(Pointer<DbasSqliteDbStruct>, int)>('FinalizeStmt');
-    readRow = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64),
-        int Function(Pointer<DbasSqliteDbStruct>, int)>('ReadRow');
-    getLastStmtError = lib.lookupFunction<
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, Uint64),
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int)>('GetLastStmtError');
-    getStmtAffectedRows = lib.lookupFunction<
-        Int64 Function(Pointer<DbasSqliteDbStruct>, Uint64),
-        int Function(Pointer<DbasSqliteDbStruct>, int)>('GetStmtAffectedRows');
-    getStmtLastInsertedId = lib.lookupFunction<
-        Int64 Function(Pointer<DbasSqliteDbStruct>, Uint64),
-        int Function(Pointer<DbasSqliteDbStruct>, int)>('GetStmtLastInsertedId');
+    prepareQuery = lib
+        .lookupFunction<
+          Uint64 Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>),
+          int Function(Pointer<DbasSqliteDbStruct>, Pointer<Utf8>)
+        >('PrepareQuery');
+    finalizeStmt = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64),
+          int Function(Pointer<DbasSqliteDbStruct>, int)
+        >('FinalizeStmt');
+    readRow = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64),
+          int Function(Pointer<DbasSqliteDbStruct>, int)
+        >('ReadRow');
+    getLastStmtError = lib
+        .lookupFunction<
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, Uint64),
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int)
+        >('GetLastStmtError');
+    getStmtAffectedRows = lib
+        .lookupFunction<
+          Int64 Function(Pointer<DbasSqliteDbStruct>, Uint64),
+          int Function(Pointer<DbasSqliteDbStruct>, int)
+        >('GetStmtAffectedRows');
+    getStmtLastInsertedId = lib
+        .lookupFunction<
+          Int64 Function(Pointer<DbasSqliteDbStruct>, Uint64),
+          int Function(Pointer<DbasSqliteDbStruct>, int)
+        >('GetStmtLastInsertedId');
 
-    bindNull = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int)>('BindNull');
-    bindInt = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int, int)>('BindInt');
-    bindInt64 = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Int64),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int, int)>('BindInt64');
-    bindFloat = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Float),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int, double)>('BindFloat');
-    bindDouble = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Double),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int, double)>('BindDouble');
-    bindText = lib.lookupFunction<
-        Int32 Function(
-            Pointer<DbasSqliteDbStruct>, Uint64, Int32, Pointer<Utf8>),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int, Pointer<Utf8>)>('BindText');
-    bindBlob = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32,
-            Pointer<Uint8>, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int, Pointer<Uint8>,
-            int)>('BindBlob');
+    bindNull = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('BindNull');
+    bindInt = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int, int)
+        >('BindInt');
+    bindInt64 = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Int64),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int, int)
+        >('BindInt64');
+    bindFloat = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Float),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int, double)
+        >('BindFloat');
+    bindDouble = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32, Double),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int, double)
+        >('BindDouble');
+    bindText = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Int32,
+            Pointer<Utf8>,
+          ),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int, Pointer<Utf8>)
+        >('BindText');
+    bindBlob = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Int32,
+            Pointer<Uint8>,
+            Int32,
+          ),
+          int Function(
+            Pointer<DbasSqliteDbStruct>,
+            int,
+            int,
+            Pointer<Uint8>,
+            int,
+          )
+        >('BindBlob');
 
-    bindNameNull = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>),
-        int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>)>('BindNameNull');
-    bindNameInt = lib.lookupFunction<
-        Int32 Function(
-            Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>,
-            int)>('BindNameInt');
-    bindNameInt64 = lib.lookupFunction<
-        Int32 Function(
-            Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>, Int64),
-        int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>,
-            int)>('BindNameInt64');
-    bindNameFloat = lib.lookupFunction<
-        Int32 Function(
-            Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>, Float),
-        int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>,
-            double)>('BindNameFloat');
-    bindNameDouble = lib.lookupFunction<
-        Int32 Function(
-            Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>, Double),
-        int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>,
-            double)>('BindNameDouble');
-    bindNameText = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>,
-            Pointer<Utf8>),
-        int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>,
-            Pointer<Utf8>)>('BindNameText');
-    bindNameBlob = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>,
-            Pointer<Uint8>, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>,
-            Pointer<Uint8>, int)>('BindNameBlob');
+    bindNameNull = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Pointer<Utf8>),
+          int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>)
+        >('BindNameNull');
+    bindNameInt = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Pointer<Utf8>,
+            Int32,
+          ),
+          int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, int)
+        >('BindNameInt');
+    bindNameInt64 = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Pointer<Utf8>,
+            Int64,
+          ),
+          int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, int)
+        >('BindNameInt64');
+    bindNameFloat = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Pointer<Utf8>,
+            Float,
+          ),
+          int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, double)
+        >('BindNameFloat');
+    bindNameDouble = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Pointer<Utf8>,
+            Double,
+          ),
+          int Function(Pointer<DbasSqliteDbStruct>, int, Pointer<Utf8>, double)
+        >('BindNameDouble');
+    bindNameText = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Pointer<Utf8>,
+            Pointer<Utf8>,
+          ),
+          int Function(
+            Pointer<DbasSqliteDbStruct>,
+            int,
+            Pointer<Utf8>,
+            Pointer<Utf8>,
+          )
+        >('BindNameText');
+    bindNameBlob = lib
+        .lookupFunction<
+          Int32 Function(
+            Pointer<DbasSqliteDbStruct>,
+            Uint64,
+            Pointer<Utf8>,
+            Pointer<Uint8>,
+            Int32,
+          ),
+          int Function(
+            Pointer<DbasSqliteDbStruct>,
+            int,
+            Pointer<Utf8>,
+            Pointer<Uint8>,
+            int,
+          )
+        >('BindNameBlob');
 
-    isNull = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        int Function(Pointer<DbasSqliteDbStruct>, int, int)>('IsNull');
-    getColumnText = lib.lookupFunction<
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int,
-            int)>('GetColumnText');
-    getColumnInt = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        int Function(
-            Pointer<DbasSqliteDbStruct>, int, int)>('GetColumnInt');
-    getColumnInt64 = lib.lookupFunction<
-        Int64 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        int Function(
-            Pointer<DbasSqliteDbStruct>, int, int)>('GetColumnInt64');
-    getColumnFloat = lib.lookupFunction<
-        Float Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        double Function(
-            Pointer<DbasSqliteDbStruct>, int, int)>('GetColumnFloat');
-    getColumnDouble = lib.lookupFunction<
-        Double Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        double Function(
-            Pointer<DbasSqliteDbStruct>, int, int)>('GetColumnDouble');
-    getColumnBlob = lib.lookupFunction<
-        Pointer<Uint8> Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        Pointer<Uint8> Function(Pointer<DbasSqliteDbStruct>, int,
-            int)>('GetColumnBlob');
-    getColumnBytes = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        int Function(
-            Pointer<DbasSqliteDbStruct>, int, int)>('GetColumnBytes');
-    getColumnName = lib.lookupFunction<
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int,
-            int)>('GetColumnName');
-    getColumnType = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
-        int Function(
-            Pointer<DbasSqliteDbStruct>, int, int)>('GetColumnType');
-    getColumnCount = lib.lookupFunction<
-        Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64),
-        int Function(Pointer<DbasSqliteDbStruct>, int)>('GetColumnCount');
+    isNull = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('IsNull');
+    getColumnText = lib
+        .lookupFunction<
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnText');
+    getColumnInt = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnInt');
+    getColumnInt64 = lib
+        .lookupFunction<
+          Int64 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnInt64');
+    getColumnFloat = lib
+        .lookupFunction<
+          Float Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          double Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnFloat');
+    getColumnDouble = lib
+        .lookupFunction<
+          Double Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          double Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnDouble');
+    getColumnBlob = lib
+        .lookupFunction<
+          Pointer<Uint8> Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          Pointer<Uint8> Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnBlob');
+    getColumnBytes = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnBytes');
+    getColumnName = lib
+        .lookupFunction<
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          Pointer<Utf8> Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnName');
+    getColumnType = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64, Int32),
+          int Function(Pointer<DbasSqliteDbStruct>, int, int)
+        >('GetColumnType');
+    getColumnCount = lib
+        .lookupFunction<
+          Int32 Function(Pointer<DbasSqliteDbStruct>, Uint64),
+          int Function(Pointer<DbasSqliteDbStruct>, int)
+        >('GetColumnCount');
 
-    createPool = lib.lookupFunction<
-        Pointer<DbasSqlitePoolStruct> Function(Pointer<Utf8>, Int32),
-        Pointer<DbasSqlitePoolStruct> Function(
-            Pointer<Utf8>, int)>('CreatePool');
-    poolGetWriter = lib.lookupFunction<
-        Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>),
-        Pointer<DbasSqliteDbStruct> Function(
-            Pointer<DbasSqlitePoolStruct>)>('PoolGetWriter');
-    poolAcquireReader = lib.lookupFunction<
-        Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>),
-        Pointer<DbasSqliteDbStruct> Function(
-            Pointer<DbasSqlitePoolStruct>)>('PoolAcquireReader');
-    poolAcquireReaderBlocking = lib.lookupFunction<
-        Pointer<DbasSqliteDbStruct> Function(
-            Pointer<DbasSqlitePoolStruct>, Int32),
-        Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>,
-            int)>('PoolAcquireReaderBlocking');
-    poolLastAcquireStatus = lib.lookupFunction<Int32 Function(),
-        int Function()>('PoolLastAcquireStatus');
-    poolReleaseReader = lib.lookupFunction<
-        Void Function(
-            Pointer<DbasSqlitePoolStruct>, Pointer<DbasSqliteDbStruct>),
-        void Function(Pointer<DbasSqlitePoolStruct>,
-            Pointer<DbasSqliteDbStruct>)>('PoolReleaseReader');
-    closePool = lib.lookupFunction<
-        Void Function(Pointer<DbasSqlitePoolStruct>),
-        void Function(Pointer<DbasSqlitePoolStruct>)>('ClosePool');
+    createPool = lib
+        .lookupFunction<
+          Pointer<DbasSqlitePoolStruct> Function(Pointer<Utf8>, Int32),
+          Pointer<DbasSqlitePoolStruct> Function(Pointer<Utf8>, int)
+        >('CreatePool');
+    poolGetWriter = lib
+        .lookupFunction<
+          Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>),
+          Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>)
+        >('PoolGetWriter');
+    poolAcquireReader = lib
+        .lookupFunction<
+          Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>),
+          Pointer<DbasSqliteDbStruct> Function(Pointer<DbasSqlitePoolStruct>)
+        >('PoolAcquireReader');
+    poolAcquireReaderBlocking = lib
+        .lookupFunction<
+          Pointer<DbasSqliteDbStruct> Function(
+            Pointer<DbasSqlitePoolStruct>,
+            Int32,
+          ),
+          Pointer<DbasSqliteDbStruct> Function(
+            Pointer<DbasSqlitePoolStruct>,
+            int,
+          )
+        >('PoolAcquireReaderBlocking');
+    poolLastAcquireStatus = lib
+        .lookupFunction<Int32 Function(), int Function()>(
+          'PoolLastAcquireStatus',
+        );
+    poolReleaseReader = lib
+        .lookupFunction<
+          Void Function(
+            Pointer<DbasSqlitePoolStruct>,
+            Pointer<DbasSqliteDbStruct>,
+          ),
+          void Function(
+            Pointer<DbasSqlitePoolStruct>,
+            Pointer<DbasSqliteDbStruct>,
+          )
+        >('PoolReleaseReader');
+    closePool = lib
+        .lookupFunction<
+          Void Function(Pointer<DbasSqlitePoolStruct>),
+          void Function(Pointer<DbasSqlitePoolStruct>)
+        >('ClosePool');
   }
 }

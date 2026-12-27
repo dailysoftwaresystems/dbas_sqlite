@@ -78,6 +78,11 @@ abstract class DbasSqliteNativeInterface {
   Future<int> openDb(String path);
   bool isOpened(int dbPtr);
   Future<bool> databaseExists(String fileName);
+
+  /// Fires when this tab gets the database back after another tab used it.
+  /// Only web has tabs, so by default it never fires.
+  Stream<void> get onDatabaseChanged => const Stream<void>.empty();
+
   /// Eager input — caller hands over the full database bytes in
   /// memory. The platform writes them out to its file backend (FFI
   /// `writeAsBytes` on native, chunked OPFS write on web). For
@@ -161,7 +166,7 @@ abstract class DbasSqliteNativeInterface {
   /// it (e.g. [DbasSqliteReader.getColumnCount]) BEFORE the first
   /// [readRowAndCache] step.
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(int dbPtr, String sql);
+  prepareQuery(int dbPtr, String sql);
 
   /// Finalises a prepared statement. Idempotent.
   Future<int> finalizeStmt(int dbPtr, int handle);
@@ -235,8 +240,10 @@ abstract class DbasSqliteNativeInterface {
   /// native `PoolLastAcquireStatus()` errno-style accessor and MUST be
   /// read on the same thread as the acquire, so implementations read it
   /// immediately after the native call with no intervening await.
-  Future<({int readerPtr, PoolAcquireStatus status})>
-      poolAcquireReaderBlocking(int poolPtr, int timeoutMs);
+  Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
+    int poolPtr,
+    int timeoutMs,
+  );
   void poolReleaseReader(int poolPtr, int readerPtr);
   Future<void> closePool(int poolPtr);
 

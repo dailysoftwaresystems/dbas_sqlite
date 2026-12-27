@@ -21,7 +21,7 @@ Flutter plugin that provides access to SQLite databases for Android, iOS, macOS,
 - Reads automatically use pool readers; writes use the dedicated writer
 - Falls back to single connection if pool creation fails or `readerPoolSize = 0`
 - Native pool has mutex-protected reader acquire/release for thread safety
-- The writer is pinned to `PRAGMA synchronous=FULL` and `PRAGMA wal_autocheckpoint=1` when it enters WAL, so **every commit folds the WAL back into the main `.db` file** — committed data is always present in the file a copy, a backup or `streamCopyDb` reads, instead of sitting in the `-wal`. Measured cost: about **+2.2 ms per commit** (~3.5× on a 2000-commit write loop). The cost is per *commit*, not per row, so batch bulk writes into a single transaction — N writes inside one transaction pay for one checkpoint. `closeDb()` and `streamCopyDb()` checkpoint on their own; `checkpoint()` is public for anything that reads the `.db` file by other means
+- The writer is pinned to `PRAGMA synchronous=FULL` and `PRAGMA wal_autocheckpoint=1` when it enters WAL, so **every commit folds the WAL back into the main `.db` file**, unless an open reader still needs the older pages; the first commit after that reader closes folds the rest. Measured cost: about **+2.2 ms per commit** (~3.5× on a 2000-commit write loop). The cost is per *commit*, not per row, so batch bulk writes into a single transaction — N writes inside one transaction pay for one checkpoint. `closeDb()` and `streamCopyDb()` checkpoint on their own; `checkpoint()` is public for anything that reads the `.db` file by other means
 - **Web** uses an equivalent multi-worker pool (1 writer + N reader Web Workers, each its own SQLite connection, coordinated via a `SharedArrayBuffer`-backed WAL SHM) so reads and writes run on separate connections just like native. **Requires the page to be cross-origin isolated** — see [Web Setup](#web-setup); without it the web side falls back to a single connection (no read/write concurrency)
 
 ### Thread Safety & Parallel Readers
@@ -46,9 +46,15 @@ Flutter plugin that provides access to SQLite databases for Android, iOS, macOS,
 - Bind operations remain synchronous on the main isolate for performance
 
 ### True Streaming I/O (Web)
-- **`attachStreamDb(stream)`**: Streams a database to OPFS chunk by chunk via `attachStreamBegin`/`attachStreamChunk`/`attachStreamEnd` with ACK-based backpressure. The complete file is never buffered in Dart memory -- critical for large databases (500 MB+). **Unlike the native implementation this is not atomic**: `attachStreamBegin` truncates the live database before the first chunk and an abort unlinks it, so a stream that fails partway destroys what was there. See *Database Content* below
+- **`attachStreamDb(stream)`**: Streams a database to OPFS chunk by chunk via `attachStreamBegin`/`attachStreamChunk`/`attachStreamEnd` with ACK-based backpressure. The complete file is never buffered in Dart memory -- critical for large databases (500 MB+). A stream that fails partway leaves the existing database as it was. See *Database Content* below
 - **`getContent()`**: Streams the database from OPFS chunk by chunk. Supports both Transferable Streams (Chrome/Firefox) and chunked postMessage fallback (Safari)
 - **`streamCopyDb(destDbName)`**: Copies between OPFS files chunk by chunk
+
+### Several Tabs
+- Tabs of the same origin can use the same database; they take turns. See [Several Tabs (Web)](#several-tabs-web)
+
+### Text Search
+- Full-text search (FTS5) and `phonetic(text, language)` on every platform. See [Search](#search)
 
 ### Database Operations
 - **Lifecycle**
@@ -63,7 +69,7 @@ Flutter plugin that provides access to SQLite databases for Android, iOS, macOS,
 - **Database Content**
   - `attachDb(bytes)` - Attach a database from raw bytes
   - `attachStreamDb(stream)` - Attach a database from a byte stream
-  - **Attach atomicity (native):** both write a sibling temp file, flush and close it, and only then drop the destination and rename the temp onto it -- so an attach that fails partway is a **no-op** and the existing database survives. **Web is not atomic and this cannot be fixed from this package:** the prebuilt worker opens the live OPFS database with mode `w+` (truncating it before the first chunk) and unlinks that same path on abort, so a mid-stream failure **destroys** the database. That worker is a build artifact of the separate `DBAS.SQLite` repository and is tracked there. On web, keep your own copy of anything you cannot re-download
+  - **Attach atomicity (native):** both write a sibling temp file, flush and close it, and only then drop the destination and rename the temp onto it -- so an attach that fails partway is a **no-op** and the existing database survives. **Web** also writes to a temporary file first, so a source that fails partway leaves the existing database as it was. It has no rename, so the last step copies the temporary file over the database: if that copy fails or the tab dies during it, the database can be left incomplete. During an attach, web storage holds a second copy of the new database
   - **An attach REFUSES when a different live instance holds the database.** `attachDb` / `attachStreamDb` replace the file wholesale, so before they touch it they join any teardown this instance still has in flight, close this instance if it is open, and then look at who holds `dbName`'s instance slot. If that is some *other* `DbasSqlite` and it is open, opening or closing, the attach throws `DbasSqliteException` with code `attachDbInstanceSlotHeldByLiveInstance` and touches nothing -- the file, that instance's pool and the slot are exactly as they were. Replacing the file underneath it would unlink the `.db`, `-wal`, `-shm` and `-journal` out from under a live connection; closing it instead would be a destructive side effect on an object the caller does not own and cannot report to. Obtain the holder with `DbasSqlite.getInstance(dbName: ...)` and issue the attach on it, or close it first. A slot held by a *closed* instance holds no files, so the attach proceeds and leaves it in place
   - `streamCopyDb(destDbName)` - Stream-copy database to a new name (checkpoints first, so the copy is self-contained — only the main `.db` file is copied)
   - `getContent()` - Get the raw bytes of the database file
@@ -103,6 +109,9 @@ Flutter plugin that provides access to SQLite databases for Android, iOS, macOS,
   - `getColumnName(index)` - Get column name
   - `getColumnCount()` - Get number of columns
 
+### Changes by Other Tabs (Web)
+- `onDatabaseChanged` - `Stream<void>` that fires when this tab gets the database back after another tab used it. Never fires on native
+
 ### Query Information
 - `getLastInsertedId()` - Get last inserted row ID
 
@@ -112,7 +121,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  dbas_sqlite: ^2.11.0
+  dbas_sqlite: ^2.12.0
 ```
 
 Or install with the Dart CLI:
@@ -161,7 +170,7 @@ The WASM module and Web Workers are bundled as Flutter assets and loaded automat
 > `coi-serviceworker.js` must be served from `/coi-serviceworker.js`, not
 > as a deep `/assets/packages/...` package asset.
 
-If the page is **not** cross-origin isolated, the plugin logs the reason (channel `dbas_sqlite.lifecycle`) and falls back to a single Web Worker (one SQLite connection). The app still runs, but loses read/write concurrency — a write blocked behind an open read cursor can fail with `SQLITE_BUSY`.
+If the page is **not** cross-origin isolated, the plugin logs the reason (channel `dbas_sqlite.lifecycle`) and falls back to a single Web Worker (one SQLite connection). The app still runs, but reads and writes take turns on that connection.
 
 ## Usage
 
@@ -381,9 +390,9 @@ row-changing statement, not a total for the script.
 
 ### WAL & Checkpoints
 
-Every commit folds the WAL into the main `.db` file, and `closeDb()` /
-`streamCopyDb()` fold on their own, so committed data is in the file
-that a copy or backup reads. When you read, copy or ship the `.db` file
+Every commit folds the WAL into the main `.db` file, unless an open
+reader still needs the older pages. `closeDb()` and `streamCopyDb()`
+fold on their own. When you read, copy or ship the `.db` file
 by other means, checkpoint explicitly and check the result:
 
 ```dart
@@ -414,6 +423,104 @@ await db.openDb(readerPoolSize: 8);
 // Single connection (no pool)
 await db.openDb(readerPoolSize: 0);
 ```
+
+### Several Tabs (Web)
+
+Tabs of the same origin can open the same database. There is nothing to
+set up, and it works with and without the connection pool. One tab at a
+time has the database; it keeps it until another tab needs it, then
+finishes what it is doing and hands over, which takes about 0.1 s.
+
+**What makes other tabs wait:** an open transaction, an open reader, or a
+running attach, copy or `getContent()`. Never keep a transaction or reader
+open while waiting for the user or the network: fetch first, then write.
+
+Two errors can come from other tabs:
+
+| `e.code` | Meaning | What to do |
+|---|---|---|
+| `databaseInUse` | Another tab held the database for 10 seconds. Nothing was run | Try again |
+| `databaseReplaced` | Another tab deleted or replaced the database | Close and reopen it, then load the data again |
+
+```dart
+try {
+  await db.transaction((tx) => saveOrder(tx, order));
+} on DbasSqliteException catch (e) {
+  switch (e.code) {
+    case DbasSqliteErrorCode.databaseInUse:
+      showMessage('The database is in use in another tab. Try again.');
+    case DbasSqliteErrorCode.databaseReplaced:
+      await db.closeDb();
+      await db.openDb();
+      await reloadScreen();
+    default:
+      rethrow;
+  }
+}
+```
+
+`onDatabaseChanged` fires when this tab gets the database back after
+another tab used it, so what is on screen may be out of date. It never
+fires on native.
+
+```dart
+final subscription = db.onDatabaseChanged.listen((_) => reloadScreen());
+// When the screen goes away:
+await subscription.cancel();
+```
+
+**After updating from 2.11.0 or earlier,** ask users to reload tabs that are
+still open. An old tab and a new one refuse each other until the old one is
+reloaded or closed; the new one throws `databaseInUse`. Two old tabs writing
+to one database can destroy it.
+
+Taking turns needs the
+[Web Locks API](https://developer.mozilla.org/docs/Web/API/Web_Locks_API)
+(Chrome 69+, Firefox 96+, Safari 15.4+).
+
+### Search
+
+These work in SQL on every platform:
+
+| You want to match | Use | Example |
+|---|---|---|
+| Words, ignoring accents and case | FTS5 with `unicode61 remove_diacritics 2` | `joao goncalves` finds "João Gonçalves" |
+| Text inside a word | FTS5 with `trigram remove_diacritics 1` (at least three letters) | `oncalv` finds "João Gonçalves" |
+| Similar spelling, best first | The same `trigram` table, with the three-letter pieces joined by `OR` and `ORDER BY rank` | `"fil" OR "ili" OR "lip" …` finds "Felipe" and "Philipe" |
+| The same sound | `phonetic(text, language)` | "Filipe" finds "Philipe" |
+
+```dart
+await db.executeScript('''
+  CREATE VIRTUAL TABLE person_words USING fts5(name, tokenize = 'unicode61 remove_diacritics 2');
+  CREATE VIRTUAL TABLE person_parts USING fts5(name, tokenize = 'trigram remove_diacritics 1');
+''');
+
+final stmt = await db.prepareQuery(
+  'SELECT name FROM person_words WHERE person_words MATCH ? ORDER BY rank',
+);
+```
+
+`phonetic(text, language)` returns a key that is equal for words that
+sound alike:
+
+```sql
+CREATE INDEX ix_person_sound ON person (phonetic(name, 'pt-BR'));
+SELECT * FROM person WHERE phonetic(name, 'pt-BR') = phonetic(?, 'pt-BR');
+```
+
+- **Languages:** `en-US` and `pt-BR`. Any other is an error. SQLite uses the
+  index only if the query writes the language exactly as the index does.
+- **Whole texts are compared:** "João Silva" does not equal "João". To search
+  by one word of a name, store the words separately.
+- **NULL:** the result is NULL when the text is NULL or has nothing to
+  pronounce, so two such texts never match. A blob is an error.
+- **`en-US` ignores vowels after the first letter,** so it matches more
+  loosely than `pt-BR`.
+- **Keys are permanent:** later versions do not change them, because indexes
+  store them.
+- **Older versions and other SQLite tools** can read a database with such an
+  index, but cannot write to the indexed table. That includes 2.11.0 and
+  earlier. Storing the key in a normal column avoids this.
 
 ### Stream Copy
 
@@ -482,6 +589,9 @@ try {
 }
 ```
 
+Full storage has `sqliteCode` 13 and `subCategory` `diskFull`, on web too.
+The database is not damaged: free some space and try again.
+
 `DbasSqliteStatement` also exposes `getLastErrorCode()` and
 `getLastUniqueErrorCode()` — `int?` accessors parallel to the
 existing `getLastError()` — populated after every `executeSql` /
@@ -520,7 +630,7 @@ started.
 - **iOS/macOS**: Uses xcframework for optimal performance
 - **Android**: Native library automatically included (NDK r30)
 - **Windows/Linux**: Dynamic libraries bundled with app
-- **Web**: WASM module runs in a dedicated Web Worker with OPFS persistence. All heavy operations are serialized through the worker — column data is cached in Dart memory after each `readRow` for synchronous access
+- **Web**: WASM module runs in Web Workers with OPFS persistence. Column data is cached in Dart memory after each `readRow` for synchronous access. The pool has separate readers only in Chromium-based browsers; in others its writer also answers the queries
 
 ## License
 

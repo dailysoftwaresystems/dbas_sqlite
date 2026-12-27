@@ -8,14 +8,11 @@ import 'package:dbas_sqlite/src/dbas_sqlite_row_cache.dart';
 ///
 ///   - `DbasSqliteWebReaderPool` — the multi-worker `createPool` client
 ///     (1 writer + N readers, SAB-coordinated). Reads dispatch to reader
-///     connections and writes to the writer connection, so a long-lived
-///     read cursor can never block a write the way a single shared
-///     connection did. This is the path that fixes the login `SQLITE_BUSY`.
+///     connections and writes to the writer connection.
 ///   - the single-worker fallback (an adapter over `DbasSqliteWebPool`)
 ///     for browsers without `SharedArrayBuffer`. One connection serves
-///     everything — functionally identical to the pre-pool behaviour,
-///     including its write-while-read limitation — so the app still runs
-///     without COOP/COEP, just without true read/write concurrency.
+///     everything, so the app still runs without COOP/COEP, just without
+///     true read/write concurrency.
 ///
 /// Statements are addressed by an opaque [cursor] token (a pool-level
 /// cursor id in the multi-worker case, the worker's raw statement handle
@@ -50,7 +47,7 @@ abstract interface class WebLivePool {
   /// to a reader connection. The single-worker fallback ignores it (one
   /// connection serves both).
   Future<({Object cursor, int columnCount, List<String> columnNames})>
-      streamPrepare(bool writer, String sql);
+  streamPrepare(bool writer, String sql);
 
   /// Bind one parameter ([param] is a 1-based positional `int` or a named
   /// placeholder `String`). Completes normally on success; throws a
@@ -63,12 +60,17 @@ abstract interface class WebLivePool {
   /// Step [cursor] once. `rc == 100` (ROW) carries one [ColumnData] per
   /// column in prepare order; `rc == 101` (DONE) carries `null` columns.
   Future<({int rc, List<ColumnData>? columns})> streamReadRow(
-      Object cursor, List<String> columnNames);
+    Object cursor,
+    List<String> columnNames,
+  );
 
   /// Step [cursor] up to [maxRows] times in one round-trip. `hasMore`
   /// is false once the worker observed DONE.
   Future<({List<List<ColumnData>> rows, bool hasMore})> streamReadRows(
-      Object cursor, List<String> columnNames, int maxRows);
+    Object cursor,
+    List<String> columnNames,
+    int maxRows,
+  );
 
   /// `sqlite3_changes()` for [cursor] (valid only after a successful step).
   Future<int> streamAffectedRows(Object cursor);

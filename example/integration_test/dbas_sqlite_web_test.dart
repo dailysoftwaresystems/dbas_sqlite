@@ -25,7 +25,9 @@ void main() {
     final db = await createWebDb('web_crud.db');
 
     {
-      final stmt = await db.prepareQuery('CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -33,7 +35,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery("INSERT INTO items (id, name) VALUES (1, 'hello')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO items (id, name) VALUES (1, 'hello')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -41,7 +45,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery('INSERT INTO items (id, name) VALUES (?, ?)');
+      final stmt = await db.prepareQuery(
+        'INSERT INTO items (id, name) VALUES (?, ?)',
+      );
       try {
         await stmt.executeSql(params: [2, 'world']);
       } finally {
@@ -49,7 +55,9 @@ void main() {
       }
     }
 
-    final reader = await (await db.prepareQuery('SELECT name FROM items ORDER BY id')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT name FROM items ORDER BY id',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnText(0), 'hello');
     expect(await reader.readRow(), isTrue);
@@ -65,7 +73,9 @@ void main() {
   testWidgets('attachDb from bytes then query', (tester) async {
     final src = await createWebDb('attach_src.db');
     {
-      final stmt = await src.prepareQuery('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)');
+      final stmt = await src.prepareQuery(
+        'CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -73,7 +83,9 @@ void main() {
       }
     }
     {
-      final stmt = await src.prepareQuery("INSERT INTO products (id, name) VALUES (1, 'widget')");
+      final stmt = await src.prepareQuery(
+        "INSERT INTO products (id, name) VALUES (1, 'widget')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -90,7 +102,9 @@ void main() {
     final carrier = await DbasSqlite.getInstance(dbName: 'attached_web.db');
     final attached = await carrier.attachDb(bytes);
 
-    final reader = await (await attached.prepareQuery('SELECT COUNT(*) FROM products')).executeReader();
+    final reader = await (await attached.prepareQuery(
+      'SELECT COUNT(*) FROM products',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 1);
     await reader.close();
@@ -104,7 +118,9 @@ void main() {
   testWidgets('attachDb twice does not crash', (tester) async {
     final src = await createWebDb('attach2x_src.db');
     {
-      final stmt = await src.prepareQuery('CREATE TABLE items (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await src.prepareQuery(
+        'CREATE TABLE items (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -112,7 +128,9 @@ void main() {
       }
     }
     {
-      final stmt = await src.prepareQuery("INSERT INTO items (id, val) VALUES (1, 'first')");
+      final stmt = await src.prepareQuery(
+        "INSERT INTO items (id, val) VALUES (1, 'first')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -134,7 +152,9 @@ void main() {
     final c2 = await DbasSqlite.getInstance(dbName: 'attach2x.db');
     final a2 = await c2.attachDb(bytes);
 
-    final reader = await (await a2.prepareQuery('SELECT val FROM items WHERE id = 1')).executeReader();
+    final reader = await (await a2.prepareQuery(
+      'SELECT val FROM items WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnText(0), 'first');
     await reader.close();
@@ -150,7 +170,9 @@ void main() {
   testWidgets('attachStreamDb from byte stream then query', (tester) async {
     final src = await createWebDb('stream_src.db');
     {
-      final stmt = await src.prepareQuery('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)');
+      final stmt = await src.prepareQuery(
+        'CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -158,7 +180,9 @@ void main() {
       }
     }
     {
-      final stmt = await src.prepareQuery("INSERT INTO products (id, name) VALUES (1, 'streamed')");
+      final stmt = await src.prepareQuery(
+        "INSERT INTO products (id, name) VALUES (1, 'streamed')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -175,7 +199,9 @@ void main() {
     final carrier = await DbasSqlite.getInstance(dbName: 'streamed_web.db');
     final streamed = await carrier.attachStreamDb(stream);
 
-    final reader = await (await streamed.prepareQuery('SELECT name FROM products WHERE id = 1')).executeReader();
+    final reader = await (await streamed.prepareQuery(
+      'SELECT name FROM products WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnText(0), 'streamed');
     await reader.close();
@@ -189,7 +215,9 @@ void main() {
   testWidgets('attachStreamDb twice does not crash', (tester) async {
     final src = await createWebDb('stream2x_src.db');
     {
-      final stmt = await src.prepareQuery('CREATE TABLE items (id INTEGER PRIMARY KEY)');
+      final stmt = await src.prepareQuery(
+        'CREATE TABLE items (id INTEGER PRIMARY KEY)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -219,7 +247,9 @@ void main() {
     final c2 = await DbasSqlite.getInstance(dbName: 'stream2x.db');
     final s2 = await c2.attachStreamDb(Stream<List<int>>.value(bytes));
 
-    final reader = await (await s2.prepareQuery('SELECT COUNT(*) FROM items')).executeReader();
+    final reader = await (await s2.prepareQuery(
+      'SELECT COUNT(*) FROM items',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 1);
     await reader.close();
@@ -235,7 +265,9 @@ void main() {
   testWidgets('streamCopyDb then vacuum does not crash', (tester) async {
     final db = await createWebDb('copy_vac_src.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -243,7 +275,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery("INSERT INTO products (id, name) VALUES (1, 'original')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO products (id, name) VALUES (1, 'original')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -263,7 +297,9 @@ void main() {
     final copy = await DbasSqlite.getInstance(dbName: 'copy_vac_dest.db');
     await copy.openDb();
 
-    final reader = await (await copy.prepareQuery('SELECT COUNT(*) FROM products')).executeReader();
+    final reader = await (await copy.prepareQuery(
+      'SELECT COUNT(*) FROM products',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 1);
     await reader.close();
@@ -282,7 +318,9 @@ void main() {
   testWidgets('vacuum works after insert and delete', (tester) async {
     final db = await createWebDb('vacuum_web.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE big_tbl (id INTEGER PRIMARY KEY, data TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE big_tbl (id INTEGER PRIMARY KEY, data TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -292,7 +330,9 @@ void main() {
 
     for (int i = 1; i <= 20; i++) {
       {
-        final stmt = await db.prepareQuery('INSERT INTO big_tbl (id, data) VALUES (?, ?)');
+        final stmt = await db.prepareQuery(
+          'INSERT INTO big_tbl (id, data) VALUES (?, ?)',
+        );
         try {
           await stmt.executeSql(params: [i, 'x' * 100]);
         } finally {
@@ -310,7 +350,9 @@ void main() {
     }
     await db.vacuum();
 
-    final reader = await (await db.prepareQuery('SELECT COUNT(*) FROM big_tbl')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT COUNT(*) FROM big_tbl',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 5);
     await reader.close();
@@ -324,7 +366,9 @@ void main() {
   testWidgets('transaction commit and rollback', (tester) async {
     final db = await createWebDb('txn_web.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE txn_tbl (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE txn_tbl (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -334,7 +378,9 @@ void main() {
 
     await db.beginTransaction();
     {
-      final stmt = await db.prepareQuery("INSERT INTO txn_tbl (id, val) VALUES (1, 'committed')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO txn_tbl (id, val) VALUES (1, 'committed')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -345,7 +391,9 @@ void main() {
 
     await db.beginTransaction();
     {
-      final stmt = await db.prepareQuery("INSERT INTO txn_tbl (id, val) VALUES (2, 'rolled_back')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO txn_tbl (id, val) VALUES (2, 'rolled_back')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -354,7 +402,9 @@ void main() {
     }
     await db.rollback();
 
-    final reader = await (await db.prepareQuery('SELECT COUNT(*) FROM txn_tbl')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT COUNT(*) FROM txn_tbl',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 1);
     await reader.close();
@@ -363,10 +413,14 @@ void main() {
     await db.dropDb();
   });
 
-  testWidgets('transaction() helper auto-commits and auto-rollbacks', (tester) async {
+  testWidgets('transaction() helper auto-commits and auto-rollbacks', (
+    tester,
+  ) async {
     final db = await createWebDb('txn_helper_web.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE th_tbl (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE th_tbl (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -376,7 +430,9 @@ void main() {
 
     await db.transaction((db) async {
       {
-        final stmt = await db.prepareQuery("INSERT INTO th_tbl (id, val) VALUES (1, 'a')");
+        final stmt = await db.prepareQuery(
+          "INSERT INTO th_tbl (id, val) VALUES (1, 'a')",
+        );
         try {
           await stmt.executeSql();
         } finally {
@@ -384,7 +440,9 @@ void main() {
         }
       }
       {
-        final stmt = await db.prepareQuery("INSERT INTO th_tbl (id, val) VALUES (2, 'b')");
+        final stmt = await db.prepareQuery(
+          "INSERT INTO th_tbl (id, val) VALUES (2, 'b')",
+        );
         try {
           await stmt.executeSql();
         } finally {
@@ -396,7 +454,9 @@ void main() {
     try {
       await db.transaction((db) async {
         {
-          final stmt = await db.prepareQuery("INSERT INTO th_tbl (id, val) VALUES (3, 'c')");
+          final stmt = await db.prepareQuery(
+            "INSERT INTO th_tbl (id, val) VALUES (3, 'c')",
+          );
           try {
             await stmt.executeSql();
           } finally {
@@ -407,7 +467,9 @@ void main() {
       });
     } catch (_) {}
 
-    final reader = await (await db.prepareQuery('SELECT COUNT(*) FROM th_tbl')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT COUNT(*) FROM th_tbl',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 2);
     await reader.close();
@@ -418,12 +480,16 @@ void main() {
 
   // ── Concurrency: multiple DBs ─────────────────────────────────────────
 
-  testWidgets('multiple databases operate independently via pool', (tester) async {
+  testWidgets('multiple databases operate independently via pool', (
+    tester,
+  ) async {
     final db1 = await createWebDb('conc_a.db');
     final db2 = await createWebDb('conc_b.db');
 
     {
-      final stmt = await db1.prepareQuery('CREATE TABLE tbl_a (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await db1.prepareQuery(
+        'CREATE TABLE tbl_a (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -431,7 +497,9 @@ void main() {
       }
     }
     {
-      final stmt = await db2.prepareQuery('CREATE TABLE tbl_b (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await db2.prepareQuery(
+        'CREATE TABLE tbl_b (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -441,19 +509,28 @@ void main() {
 
     Future<int> runWrite(DbasSqlite d, String sql) async {
       final s = await d.prepareQuery(sql);
-      try { return await s.executeSql(); } finally { await s.close(); }
+      try {
+        return await s.executeSql();
+      } finally {
+        await s.close();
+      }
     }
+
     await Future.wait([
       runWrite(db1, "INSERT INTO tbl_a (id, val) VALUES (1, 'a')"),
       runWrite(db2, "INSERT INTO tbl_b (id, val) VALUES (1, 'b')"),
     ]);
 
-    final reader = await (await db1.prepareQuery('SELECT val FROM tbl_a WHERE id = 1')).executeReader();
+    final reader = await (await db1.prepareQuery(
+      'SELECT val FROM tbl_a WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnText(0), 'a');
     await reader.close();
 
-    final reader2 = await (await db2.prepareQuery('SELECT val FROM tbl_b WHERE id = 1')).executeReader();
+    final reader2 = await (await db2.prepareQuery(
+      'SELECT val FROM tbl_b WHERE id = 1',
+    )).executeReader();
     expect(await reader2.readRow(), isTrue);
     expect(reader2.getColumnText(0), 'b');
     await reader2.close();
@@ -469,7 +546,9 @@ void main() {
   testWidgets('concurrent writes on same DB are serialized', (tester) async {
     final db = await createWebDb('conc_writes.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE cw_tbl (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE cw_tbl (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -479,15 +558,22 @@ void main() {
 
     Future<int> runWrite(String sql) async {
       final s = await db.prepareQuery(sql);
-      try { return await s.executeSql(); } finally { await s.close(); }
+      try {
+        return await s.executeSql();
+      } finally {
+        await s.close();
+      }
     }
+
     await Future.wait([
       runWrite("INSERT INTO cw_tbl (id, val) VALUES (1, 'a')"),
       runWrite("INSERT INTO cw_tbl (id, val) VALUES (2, 'b')"),
       runWrite("INSERT INTO cw_tbl (id, val) VALUES (3, 'c')"),
     ]);
 
-    final reader = await (await db.prepareQuery('SELECT COUNT(*) FROM cw_tbl')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT COUNT(*) FROM cw_tbl',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 3);
     await reader.close();
@@ -501,14 +587,18 @@ void main() {
   testWidgets('getLastInsertedId works after executeSql', (tester) async {
     final db = await createWebDb('last_id_web.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE li_tbl (id INTEGER PRIMARY KEY AUTOINCREMENT, val TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE li_tbl (id INTEGER PRIMARY KEY AUTOINCREMENT, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
         await stmt.close();
       }
     }
-    final insertStmt = await db.prepareQuery("INSERT INTO li_tbl (val) VALUES ('test')");
+    final insertStmt = await db.prepareQuery(
+      "INSERT INTO li_tbl (val) VALUES ('test')",
+    );
     int lastId;
     try {
       await insertStmt.executeSql();
@@ -528,7 +618,9 @@ void main() {
   testWidgets('close and reopen DB preserves data', (tester) async {
     final db = await createWebDb('reopen_web.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE ro_tbl (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE ro_tbl (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -536,7 +628,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery("INSERT INTO ro_tbl (id, val) VALUES (1, 'persisted')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO ro_tbl (id, val) VALUES (1, 'persisted')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -548,7 +642,9 @@ void main() {
     final reopened = await DbasSqlite.getInstance(dbName: 'reopen_web.db');
     await reopened.openDb();
 
-    final reader = await (await reopened.prepareQuery('SELECT val FROM ro_tbl WHERE id = 1')).executeReader();
+    final reader = await (await reopened.prepareQuery(
+      'SELECT val FROM ro_tbl WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnText(0), 'persisted');
     await reader.close();
@@ -562,7 +658,9 @@ void main() {
   testWidgets('getColumnDecimal throws on non-numeric text', (tester) async {
     final db = await createWebDb('decimal_err_web.db');
     {
-      final stmt = await db.prepareQuery("CREATE TABLE d_tbl (id INTEGER PRIMARY KEY, val TEXT)");
+      final stmt = await db.prepareQuery(
+        "CREATE TABLE d_tbl (id INTEGER PRIMARY KEY, val TEXT)",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -570,7 +668,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery("INSERT INTO d_tbl (id, val) VALUES (1, 'not_a_number')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO d_tbl (id, val) VALUES (1, 'not_a_number')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -578,12 +678,19 @@ void main() {
       }
     }
 
-    final reader = await (await db.prepareQuery('SELECT val FROM d_tbl WHERE id = 1')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT val FROM d_tbl WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(
       () => reader.getColumnDecimal(0),
-      throwsA(isA<DbasSqliteException>().having(
-        (e) => e.code, 'code', DbasSqliteErrorCode.invalidDecimalFormat)),
+      throwsA(
+        isA<DbasSqliteException>().having(
+          (e) => e.code,
+          'code',
+          DbasSqliteErrorCode.invalidDecimalFormat,
+        ),
+      ),
     );
     await reader.close();
 
@@ -594,7 +701,9 @@ void main() {
   testWidgets('getColumnTime throws on garbage input', (tester) async {
     final db = await createWebDb('time_err_web.db');
     {
-      final stmt = await db.prepareQuery("CREATE TABLE t_tbl (id INTEGER PRIMARY KEY, val TEXT)");
+      final stmt = await db.prepareQuery(
+        "CREATE TABLE t_tbl (id INTEGER PRIMARY KEY, val TEXT)",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -602,7 +711,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery("INSERT INTO t_tbl (id, val) VALUES (1, 'garbage')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO t_tbl (id, val) VALUES (1, 'garbage')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -610,12 +721,19 @@ void main() {
       }
     }
 
-    final reader = await (await db.prepareQuery('SELECT val FROM t_tbl WHERE id = 1')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT val FROM t_tbl WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(
       () => reader.getColumnTime(0),
-      throwsA(isA<DbasSqliteException>().having(
-        (e) => e.code, 'code', DbasSqliteErrorCode.invalidTimeFormat)),
+      throwsA(
+        isA<DbasSqliteException>().having(
+          (e) => e.code,
+          'code',
+          DbasSqliteErrorCode.invalidTimeFormat,
+        ),
+      ),
     );
     await reader.close();
 
@@ -624,56 +742,73 @@ void main() {
   });
 
   testWidgets(
-      'web: UNIQUE-index violation surfaces primary rc + duplicatedData '
-      'subCategory once the native bundle exposes extendedRc on step '
-      'failures (currently primary-rc only)',
-      (tester) async {
-    final db = await createWebDb('web_unique_dup.db');
-    {
-      final stmt = await db.prepareQuery(
-          'CREATE TABLE u (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE)');
-      try { await stmt.executeSql(); } finally { await stmt.close(); }
-    }
-    {
-      final stmt = await db.prepareQuery(
-          "INSERT INTO u (id, email) VALUES (1, 'a@b')");
-      try { await stmt.executeSql(); } finally { await stmt.close(); }
-    }
-    final dup = await db.prepareQuery(
-        "INSERT INTO u (id, email) VALUES (2, 'a@b')");
-    try {
-      DbasSqliteException? caught;
-      try {
-        await dup.executeSql();
-      } on DbasSqliteException catch (e) {
-        caught = e;
+    'web: UNIQUE-index violation surfaces primary rc + duplicatedData '
+    'subCategory once the native bundle exposes extendedRc on step '
+    'failures (currently primary-rc only)',
+    (tester) async {
+      final db = await createWebDb('web_unique_dup.db');
+      {
+        final stmt = await db.prepareQuery(
+          'CREATE TABLE u (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE)',
+        );
+        try {
+          await stmt.executeSql();
+        } finally {
+          await stmt.close();
+        }
       }
-      expect(caught, isNotNull);
-      expect(caught!.code, DbasSqliteErrorCode.executeSqlStepFailed);
-      expect(caught.sqliteCode, 19, reason: 'SQLITE_CONSTRAINT primary');
-      // sqliteUniqueCode: the canonical fix landed in the sibling
-      // native repo's worker source (`handleReadRow` /
-      // `handleReadRows` now capture `module.getExtendedErrorCode`
-      // alongside the primary rc). Until the next native bundle ships
-      // and `sync_sqlite_lib` copies it into `web/libs/`, this stays
-      // null and `subCategory` falls back to `constraintViolation`.
-      // Accept both shapes so the test holds across the sync.
-      expect(caught.sqliteUniqueCode, anyOf(isNull, 2067));
-      expect(
+      {
+        final stmt = await db.prepareQuery(
+          "INSERT INTO u (id, email) VALUES (1, 'a@b')",
+        );
+        try {
+          await stmt.executeSql();
+        } finally {
+          await stmt.close();
+        }
+      }
+      final dup = await db.prepareQuery(
+        "INSERT INTO u (id, email) VALUES (2, 'a@b')",
+      );
+      try {
+        DbasSqliteException? caught;
+        try {
+          await dup.executeSql();
+        } on DbasSqliteException catch (e) {
+          caught = e;
+        }
+        expect(caught, isNotNull);
+        expect(caught!.code, DbasSqliteErrorCode.executeSqlStepFailed);
+        expect(caught.sqliteCode, 19, reason: 'SQLITE_CONSTRAINT primary');
+        // sqliteUniqueCode: the canonical fix landed in the sibling
+        // native repo's worker source (`handleReadRow` /
+        // `handleReadRows` now capture `module.getExtendedErrorCode`
+        // alongside the primary rc). Until the next native bundle ships
+        // and `sync_sqlite_lib` copies it into `web/libs/`, this stays
+        // null and `subCategory` falls back to `constraintViolation`.
+        // Accept both shapes so the test holds across the sync.
+        expect(caught.sqliteUniqueCode, anyOf(isNull, 2067));
+        expect(
           caught.subCategory,
           anyOf(
             DbasSqliteSubCategory.constraintViolation,
             DbasSqliteSubCategory.duplicatedData,
-          ));
-    } finally { await dup.close(); }
-    await db.closeDb();
-    await db.dropDb();
-  });
+          ),
+        );
+      } finally {
+        await dup.close();
+      }
+      await db.closeDb();
+      await db.dropDb();
+    },
+  );
 
   testWidgets('getColumnDecimal works with valid Decimal', (tester) async {
     final db = await createWebDb('decimal_ok_web.db');
     {
-      final stmt = await db.prepareQuery("CREATE TABLE d_tbl (id INTEGER PRIMARY KEY, val TEXT)");
+      final stmt = await db.prepareQuery(
+        "CREATE TABLE d_tbl (id INTEGER PRIMARY KEY, val TEXT)",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -681,7 +816,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery("INSERT INTO d_tbl (id, val) VALUES (1, '123.456')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO d_tbl (id, val) VALUES (1, '123.456')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -689,7 +826,9 @@ void main() {
       }
     }
 
-    final reader = await (await db.prepareQuery('SELECT val FROM d_tbl WHERE id = 1')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT val FROM d_tbl WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     final d = reader.getColumnDecimal(0);
     expect(d.toString(), '123.456');
@@ -702,7 +841,9 @@ void main() {
   testWidgets('getColumnTime works with valid HH:MM:SS.mmm', (tester) async {
     final db = await createWebDb('time_ok_web.db');
     {
-      final stmt = await db.prepareQuery("CREATE TABLE t_tbl (id INTEGER PRIMARY KEY, val TEXT)");
+      final stmt = await db.prepareQuery(
+        "CREATE TABLE t_tbl (id INTEGER PRIMARY KEY, val TEXT)",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -710,7 +851,9 @@ void main() {
       }
     }
     {
-      final stmt = await db.prepareQuery("INSERT INTO t_tbl (id, val) VALUES (1, '02:30:45.500')");
+      final stmt = await db.prepareQuery(
+        "INSERT INTO t_tbl (id, val) VALUES (1, '02:30:45.500')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -718,7 +861,9 @@ void main() {
       }
     }
 
-    final reader = await (await db.prepareQuery('SELECT val FROM t_tbl WHERE id = 1')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT val FROM t_tbl WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     final d = reader.getColumnTime(0);
     expect(d.inHours, 2);
@@ -734,7 +879,9 @@ void main() {
   testWidgets('named params with positional and named binds', (tester) async {
     final db = await createWebDb('named_web.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE n_tbl (id INTEGER PRIMARY KEY, name TEXT, val REAL)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE n_tbl (id INTEGER PRIMARY KEY, name TEXT, val REAL)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -743,15 +890,21 @@ void main() {
     }
 
     {
-      final stmt = await db.prepareQuery('INSERT INTO n_tbl (id, name, val) VALUES (:id, :name, :val)');
+      final stmt = await db.prepareQuery(
+        'INSERT INTO n_tbl (id, name, val) VALUES (:id, :name, :val)',
+      );
       try {
-        await stmt.executeSql(nameParams: {'id': 1, 'name': 'test', 'val': 3.14},);
+        await stmt.executeSql(
+          nameParams: {'id': 1, 'name': 'test', 'val': 3.14},
+        );
       } finally {
         await stmt.close();
       }
     }
 
-    final reader = await (await db.prepareQuery('SELECT name, val FROM n_tbl WHERE id = :id')).executeReader(nameParams: {'id': 1});
+    final reader = await (await db.prepareQuery(
+      'SELECT name, val FROM n_tbl WHERE id = :id',
+    )).executeReader(nameParams: {'id': 1});
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnText(0), 'test');
     expect(reader.getColumnDouble(1), closeTo(3.14, 0.001));
@@ -764,7 +917,9 @@ void main() {
   testWidgets('blob round-trip works on web', (tester) async {
     final db = await createWebDb('blob_web.db');
     {
-      final stmt = await db.prepareQuery('CREATE TABLE b_tbl (id INTEGER PRIMARY KEY, data BLOB)');
+      final stmt = await db.prepareQuery(
+        'CREATE TABLE b_tbl (id INTEGER PRIMARY KEY, data BLOB)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -774,7 +929,9 @@ void main() {
 
     final bytes = List<int>.generate(256, (i) => i);
     {
-      final stmt = await db.prepareQuery('INSERT INTO b_tbl (id, data) VALUES (?, ?)');
+      final stmt = await db.prepareQuery(
+        'INSERT INTO b_tbl (id, data) VALUES (?, ?)',
+      );
       try {
         await stmt.executeSql(params: [1, bytes]);
       } finally {
@@ -782,7 +939,9 @@ void main() {
       }
     }
 
-    final reader = await (await db.prepareQuery('SELECT data FROM b_tbl WHERE id = 1')).executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT data FROM b_tbl WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     final result = reader.getColumnBlob(0);
     expect(result.length, 256);
@@ -810,12 +969,14 @@ void main() {
   // same instance then failed with
   // `DbasSqliteException(executeReaderPrepareFailed)` wrapping
   // `StateError: Pool is closed for "exists_live_pool.db"`.
-  testWidgets('databaseExists on a live pool does not tear it down',
-      (tester) async {
+  testWidgets('databaseExists on a live pool does not tear it down', (
+    tester,
+  ) async {
     final db = await createWebDb('exists_live_pool.db');
     {
       final stmt = await db.prepareQuery(
-          'CREATE TABLE t (id INTEGER PRIMARY KEY)');
+        'CREATE TABLE t (id INTEGER PRIMARY KEY)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -829,8 +990,7 @@ void main() {
     // Post-fix: subsequent writes on the same instance still work.
     // Pre-fix: throws StateError("Pool is closed for ...").
     {
-      final stmt =
-          await db.prepareQuery('INSERT INTO t (id) VALUES (1)');
+      final stmt = await db.prepareQuery('INSERT INTO t (id) VALUES (1)');
       try {
         await stmt.executeSql();
       } finally {
@@ -839,8 +999,9 @@ void main() {
     }
 
     {
-      final reader = await (await db.prepareQuery('SELECT COUNT(*) FROM t'))
-          .executeReader();
+      final reader = await (await db.prepareQuery(
+        'SELECT COUNT(*) FROM t',
+      )).executeReader();
       try {
         expect(await reader.readRow(), isTrue);
         expect(reader.getColumnInt(0), 1);
@@ -853,8 +1014,9 @@ void main() {
     // holds across multiple probes, not just the first one.
     expect(await db.databaseExists(), isTrue);
     {
-      final reader =
-          await (await db.prepareQuery('SELECT id FROM t')).executeReader();
+      final reader = await (await db.prepareQuery(
+        'SELECT id FROM t',
+      )).executeReader();
       try {
         expect(await reader.readRow(), isTrue);
         expect(reader.getColumnInt(0), 1);
@@ -872,7 +1034,9 @@ void main() {
   testWidgets('full export-import-vacuum lifecycle', (tester) async {
     final src = await createWebDb('lifecycle_src.db');
     {
-      final stmt = await src.prepareQuery('CREATE TABLE lc_tbl (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await src.prepareQuery(
+        'CREATE TABLE lc_tbl (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -880,7 +1044,9 @@ void main() {
       }
     }
     {
-      final stmt = await src.prepareQuery("INSERT INTO lc_tbl (id, val) VALUES (1, 'lifecycle')");
+      final stmt = await src.prepareQuery(
+        "INSERT INTO lc_tbl (id, val) VALUES (1, 'lifecycle')",
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -899,7 +1065,9 @@ void main() {
     final carrier = await DbasSqlite.getInstance(dbName: 'lifecycle_dest.db');
     final imported = await carrier.attachDb(bytes);
 
-    final reader = await (await imported.prepareQuery('SELECT val FROM lc_tbl WHERE id = 1')).executeReader();
+    final reader = await (await imported.prepareQuery(
+      'SELECT val FROM lc_tbl WHERE id = 1',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnText(0), 'lifecycle');
     await reader.close();
@@ -916,11 +1084,15 @@ void main() {
 
   // ── Multi-chunk streaming attach ──────────────────────────────────────
 
-  testWidgets('attachStreamDb with multiple chunks preserves data', (tester) async {
+  testWidgets('attachStreamDb with multiple chunks preserves data', (
+    tester,
+  ) async {
     // Create source DB with enough data to produce multi-chunk export
     final src = await createWebDb('multi_chunk_src.db');
     {
-      final stmt = await src.prepareQuery('CREATE TABLE mc_tbl (id INTEGER PRIMARY KEY, data TEXT)');
+      final stmt = await src.prepareQuery(
+        'CREATE TABLE mc_tbl (id INTEGER PRIMARY KEY, data TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -929,9 +1101,11 @@ void main() {
     }
     for (int i = 1; i <= 50; i++) {
       {
-        final stmt = await src.prepareQuery('INSERT INTO mc_tbl (id, data) VALUES (?, ?)');
+        final stmt = await src.prepareQuery(
+          'INSERT INTO mc_tbl (id, data) VALUES (?, ?)',
+        );
         try {
-          await stmt.executeSql(params: [i, 'row_$i${'x' * 200}'],);
+          await stmt.executeSql(params: [i, 'row_$i${'x' * 200}']);
         } finally {
           await stmt.close();
         }
@@ -948,7 +1122,9 @@ void main() {
     const chunkSize = 4096;
     final chunks = <List<int>>[];
     for (int offset = 0; offset < bytes.length; offset += chunkSize) {
-      final end = (offset + chunkSize > bytes.length) ? bytes.length : offset + chunkSize;
+      final end = (offset + chunkSize > bytes.length)
+          ? bytes.length
+          : offset + chunkSize;
       chunks.add(bytes.sublist(offset, end));
     }
     // Verify we actually have multiple chunks
@@ -958,13 +1134,17 @@ void main() {
     final carrier = await DbasSqlite.getInstance(dbName: 'multi_chunk_dest.db');
     final dest = await carrier.attachStreamDb(stream);
 
-    final reader = await (await dest.prepareQuery('SELECT COUNT(*) FROM mc_tbl')).executeReader();
+    final reader = await (await dest.prepareQuery(
+      'SELECT COUNT(*) FROM mc_tbl',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 50);
     await reader.close();
 
     // Verify specific row
-    final reader2 = await (await dest.prepareQuery('SELECT data FROM mc_tbl WHERE id = 25')).executeReader();
+    final reader2 = await (await dest.prepareQuery(
+      'SELECT data FROM mc_tbl WHERE id = 25',
+    )).executeReader();
     expect(await reader2.readRow(), isTrue);
     expect(reader2.getColumnText(0), startsWith('row_25'));
     await reader2.close();
@@ -980,7 +1160,9 @@ void main() {
   testWidgets('getContent and attachDb produce identical data', (tester) async {
     final src = await createWebDb('export_rt_src.db');
     {
-      final stmt = await src.prepareQuery('CREATE TABLE rt_tbl (id INTEGER PRIMARY KEY, val TEXT)');
+      final stmt = await src.prepareQuery(
+        'CREATE TABLE rt_tbl (id INTEGER PRIMARY KEY, val TEXT)',
+      );
       try {
         await stmt.executeSql();
       } finally {
@@ -989,7 +1171,9 @@ void main() {
     }
     for (int i = 1; i <= 10; i++) {
       {
-        final stmt = await src.prepareQuery("INSERT INTO rt_tbl (id, val) VALUES (?, ?)");
+        final stmt = await src.prepareQuery(
+          "INSERT INTO rt_tbl (id, val) VALUES (?, ?)",
+        );
         try {
           await stmt.executeSql(params: [i, 'val_$i']);
         } finally {
@@ -1010,7 +1194,9 @@ void main() {
     final dest = await carrier.attachDb(bytes);
 
     // Verify all 10 rows
-    final reader = await (await dest.prepareQuery('SELECT id, val FROM rt_tbl ORDER BY id')).executeReader();
+    final reader = await (await dest.prepareQuery(
+      'SELECT id, val FROM rt_tbl ORDER BY id',
+    )).executeReader();
     for (int i = 1; i <= 10; i++) {
       expect(await reader.readRow(), isTrue);
       expect(reader.getColumnInt(0), i);

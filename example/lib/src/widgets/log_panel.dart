@@ -38,11 +38,18 @@ class LogPanel extends StatelessWidget {
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(Icons.delete_outline, color: Colors.white54, size: 18),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.white54,
+                    size: 18,
+                  ),
                   onPressed: onClear,
                   tooltip: 'Clear log',
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minHeight: 28, minWidth: 28),
+                  constraints: const BoxConstraints(
+                    minHeight: 28,
+                    minWidth: 28,
+                  ),
                 ),
               ],
             ),
