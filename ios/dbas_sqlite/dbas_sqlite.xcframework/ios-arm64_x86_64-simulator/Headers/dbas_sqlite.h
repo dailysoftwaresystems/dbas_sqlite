@@ -314,10 +314,9 @@ extern "C" {
      * Mirrors the JS-side bindParams type routing so a native caller
      * doesn't have to duplicate the Number.isInteger / Uint8Array dispatch.
      * Returns the raw sqlite3_bind_* return code; SQLITE_MISUSE on a
-     * stale handle or unknown `type`. On rcs other than SQLITE_OK,
-     * SQLITE_RANGE, and SQLITE_MISUSE (e.g. SQLITE_TOOBIG, SQLITE_NOMEM)
-     * a descriptive message is captured on the stmt — read it via
-     * GetLastStmtError(db, h). */
+     * stale handle or unknown `type`. On any rc other than SQLITE_OK a
+     * message is captured — read it via GetLastStmtError(db, h), or
+     * GetLastDbError(db) for a stale handle. */
     DLL_EXPORT int BindValue(SQLiteDb* db, SQLiteStmtHandle h, int index,
                              int type, const void* data, long long intValue,
                              double doubleValue, int length);
@@ -355,6 +354,18 @@ extern "C" {
      * it to choose a streaming cursor's cross-handle fence (SHARED for
      * reads, EXCLUSIVE for writes). Returns 1 on a stale handle. */
     DLL_EXPORT int GetStmtReadonly(SQLiteDb* db, SQLiteStmtHandle h);
+
+    /* 1 when no explicit transaction is open on the connection, 0 between
+     * BEGIN and COMMIT/ROLLBACK (sqlite3_get_autocommit). 1 for a null or
+     * closed connection, which has none. */
+    DLL_EXPORT int GetAutocommit(SQLiteDb* db);
+
+    /* Forget the main database's cached pages (SQLITE_FCNTL_RESET_CACHE), for
+     * when something other than SQLite's own locking let the file change. The
+     * web library calls it after another tab had the files.
+     * SQLITE_BUSY while a transaction is open: SQLite would do nothing then,
+     * and say it succeeded. SQLITE_MISUSE for a null or closed connection. */
+    DLL_EXPORT int ResetPageCache(SQLiteDb* db);
 
     /* Statement-level error message. NULL when none, also NULL on a
      * stale handle. Buffer is owned by the statement — do not free. */

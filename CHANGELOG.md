@@ -2,13 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
-## 2.12.0 - 2026-12-26
+## 2.12.0 - 2026-12-27
 
 **Web users should update: 2.11.0 and earlier can destroy or lose data.**
 After the update, ask users to reload tabs that are still open. Two tabs
 that still run an older version can go on damaging the database.
 
-Existing Dart code keeps compiling. Bundles DBAS.SQLite 4.9.0.
+Existing Dart code keeps compiling. Bundles DBAS.SQLite 4.9.1.
 
 ### Fixed (web)
 
@@ -19,6 +19,8 @@ Existing Dart code keeps compiling. Bundles DBAS.SQLite 4.9.0.
   write-ahead log grows large.
 - Opening a database right after the previous page was killed no longer
   fails with "disk I/O error".
+- In Firefox and Safari, a reader that is still open no longer returns rows
+  written after it started.
 - `getContent()` and `streamCopyDb()` fail instead of returning an
   incomplete copy.
 
@@ -42,6 +44,9 @@ Existing Dart code keeps compiling. Bundles DBAS.SQLite 4.9.0.
 - **Web: writing while a reader is open works**, `executeScript` included,
   also without the connection pool. It used to fail with `SQLITE_BUSY`. A
   half-read write, such as `INSERT … RETURNING`, still does.
+- Firefox and Safari: with the connection pool, a reader opened outside a
+  transaction no longer sees uncommitted rows or temporary tables, and cannot
+  write. Chromium already worked this way.
 - Web: a call can now wait for another tab, and fails with `databaseInUse`
   after 10 seconds. It has run nothing.
 - Web: a tab running this version and one running 2.11.0 refuse each other
