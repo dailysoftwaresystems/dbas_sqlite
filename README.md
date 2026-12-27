@@ -121,7 +121,7 @@ Add to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  dbas_sqlite: ^2.12.0
+  dbas_sqlite: ^2.12.1
 ```
 
 Or install with the Dart CLI:

@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2.12.1 - 2026-12-27
+
+**Do not use 2.12.0 on web; update to this version.** Native is unaffected.
+Bundles DBAS.SQLite 4.9.2. No Dart API change.
+
+### Fixed (web)
+
+- **A database could open the file of another one.** When an app opened two
+  databases at nearly the same time, the first could get the file of the
+  second. Reads and writes could then reach the wrong database, or fail with
+  `databaseInUse`.
+- **"Database is locked" without a connection pool.** With `workerPoolSize`
+  and `readerPoolSize` 0 and a rollback journal, writes, `VACUUM` and changes
+  of the journal mode could fail with `sqliteCode` 5.
+
 ## 2.12.0 - 2026-12-27
 
 **Web users should update: 2.11.0 and earlier can destroy or lose data.**
