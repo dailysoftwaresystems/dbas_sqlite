@@ -43,13 +43,20 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
     if (Platform.isIOS || (Platform.isMacOS && !isTest)) {
       return '';
     } else if (Platform.isMacOS) {
-      String arch = Platform.version.contains('arm64') ||
+      String arch =
+          Platform.version.contains('arm64') ||
               Platform.version.toLowerCase().contains('arm64')
           ? 'a64'
           : 'x86';
-      final relativePath = path.join('macos', 'libs', arch, 'dbas_sqlite.dylib');
-      final baseDir =
-          isTest ? _resolveTestBaseDir(relativePath) : Directory.current.path;
+      final relativePath = path.join(
+        'macos',
+        'libs',
+        arch,
+        'dbas_sqlite.dylib',
+      );
+      final baseDir = isTest
+          ? _resolveTestBaseDir(relativePath)
+          : Directory.current.path;
       return path.join(baseDir, relativePath);
     }
 
@@ -59,7 +66,12 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
     } else if (Platform.isWindows) {
       if (isTest) {
         String arch = Platform.version.contains('_x64') ? 'x64' : 'x86';
-        final relativePath = path.join('windows', 'libs', arch, 'dbas_sqlite.dll');
+        final relativePath = path.join(
+          'windows',
+          'libs',
+          arch,
+          'dbas_sqlite.dll',
+        );
         final baseDir = _resolveTestBaseDir(relativePath);
         libPath = path.join(baseDir, relativePath);
       } else {
@@ -74,7 +86,9 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
         libPath = 'dbas_sqlite.so';
       }
     } else {
-      throw UnsupportedError('Platform ${Platform.operatingSystem} not supported.');
+      throw UnsupportedError(
+        'Platform ${Platform.operatingSystem} not supported.',
+      );
     }
 
     return libPath.replaceAll('\\', '/');
@@ -118,48 +132,169 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   int nativePrepareQuery(Pointer<DbasSqliteDbStruct> dbPtr, Pointer<Utf8> sql);
   int nativeFinalizeStmt(Pointer<DbasSqliteDbStruct> dbPtr, int handle);
   int nativeReadRow(Pointer<DbasSqliteDbStruct> dbPtr, int handle);
-  Pointer<Utf8> nativeGetLastStmtError(Pointer<DbasSqliteDbStruct> dbPtr, int handle);
+  Pointer<Utf8> nativeGetLastStmtError(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+  );
   int nativeGetStmtAffectedRows(Pointer<DbasSqliteDbStruct> dbPtr, int handle);
-  int nativeGetStmtLastInsertedId(Pointer<DbasSqliteDbStruct> dbPtr, int handle);
+  int nativeGetStmtLastInsertedId(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+  );
 
   // Bindings (positional) — every call takes (db, handle, index, …)
   int nativeBindNull(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index);
-  int nativeBindInt(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index, int value);
-  int nativeBindInt64(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index, int value);
-  int nativeBindFloat(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index, double value);
-  int nativeBindDouble(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index, double value);
-  int nativeBindText(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index, Pointer<Utf8> value);
-  int nativeBindBlob(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int index, Pointer<Uint8> value, int length);
+  int nativeBindInt(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    int value,
+  );
+  int nativeBindInt64(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    int value,
+  );
+  int nativeBindFloat(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    double value,
+  );
+  int nativeBindDouble(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    double value,
+  );
+  int nativeBindText(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    Pointer<Utf8> value,
+  );
+  int nativeBindBlob(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int index,
+    Pointer<Uint8> value,
+    int length,
+  );
 
   // Bindings (named)
-  int nativeBindNameNull(Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name);
-  int nativeBindNameInt(Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name, int value);
-  int nativeBindNameInt64(Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name, int value);
-  int nativeBindNameFloat(Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name, double value);
-  int nativeBindNameDouble(Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name, double value);
-  int nativeBindNameText(Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name, Pointer<Utf8> value);
-  int nativeBindNameBlob(Pointer<DbasSqliteDbStruct> dbPtr, int handle, Pointer<Utf8> name, Pointer<Uint8> value, int length);
+  int nativeBindNameNull(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+  );
+  int nativeBindNameInt(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    int value,
+  );
+  int nativeBindNameInt64(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    int value,
+  );
+  int nativeBindNameFloat(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    double value,
+  );
+  int nativeBindNameDouble(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    double value,
+  );
+  int nativeBindNameText(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    Pointer<Utf8> value,
+  );
+  int nativeBindNameBlob(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    Pointer<Utf8> name,
+    Pointer<Uint8> value,
+    int length,
+  );
 
   // Column accessors
   int nativeIsNull(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex);
-  Pointer<Utf8> nativeGetColumnText(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex);
-  int nativeGetColumnInt(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex);
-  int nativeGetColumnInt64(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex);
-  double nativeGetColumnFloat(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex);
-  double nativeGetColumnDouble(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex);
-  Pointer<Uint8> nativeGetColumnBlob(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int columnIndex);
-  int nativeGetColumnBytes(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int columnIndex);
-  Pointer<Utf8> nativeGetColumnName(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int columnIndex);
-  int nativeGetColumnType(Pointer<DbasSqliteDbStruct> dbPtr, int handle, int colIndex);
+  Pointer<Utf8> nativeGetColumnText(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  );
+  int nativeGetColumnInt(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  );
+  int nativeGetColumnInt64(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  );
+  double nativeGetColumnFloat(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  );
+  double nativeGetColumnDouble(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  );
+  Pointer<Uint8> nativeGetColumnBlob(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int columnIndex,
+  );
+  int nativeGetColumnBytes(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int columnIndex,
+  );
+  Pointer<Utf8> nativeGetColumnName(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int columnIndex,
+  );
+  int nativeGetColumnType(
+    Pointer<DbasSqliteDbStruct> dbPtr,
+    int handle,
+    int colIndex,
+  );
   int nativeGetColumnCount(Pointer<DbasSqliteDbStruct> dbPtr, int handle);
 
   // Connection pool (C-managed)
-  Pointer<DbasSqlitePoolStruct> nativeCreatePool(Pointer<Utf8> path, int readerCount);
-  Pointer<DbasSqliteDbStruct> nativePoolGetWriter(Pointer<DbasSqlitePoolStruct> poolPtr);
-  Pointer<DbasSqliteDbStruct> nativePoolAcquireReader(Pointer<DbasSqlitePoolStruct> poolPtr);
-  Pointer<DbasSqliteDbStruct> nativePoolAcquireReaderBlocking(Pointer<DbasSqlitePoolStruct> poolPtr, int timeoutMs);
+  Pointer<DbasSqlitePoolStruct> nativeCreatePool(
+    Pointer<Utf8> path,
+    int readerCount,
+  );
+  Pointer<DbasSqliteDbStruct> nativePoolGetWriter(
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+  );
+  Pointer<DbasSqliteDbStruct> nativePoolAcquireReader(
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+  );
+  Pointer<DbasSqliteDbStruct> nativePoolAcquireReaderBlocking(
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+    int timeoutMs,
+  );
   int nativePoolLastAcquireStatus();
-  void nativePoolReleaseReader(Pointer<DbasSqlitePoolStruct> poolPtr, Pointer<DbasSqliteDbStruct> readerPtr);
+  void nativePoolReleaseReader(
+    Pointer<DbasSqlitePoolStruct> poolPtr,
+    Pointer<DbasSqliteDbStruct> readerPtr,
+  );
   void nativeClosePool(Pointer<DbasSqlitePoolStruct> poolPtr);
 
   // ── Pointer resolution (overridable for extra validation) ──────────────
@@ -177,7 +312,9 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   @protected
   void cacheSqliteVersion() {
     final ptr = nativeGetSqliteVersion();
-    _sqliteVersion = (ptr == nullptr || ptr.address == 0) ? '' : ptr.toDartString();
+    _sqliteVersion = (ptr == nullptr || ptr.address == 0)
+        ? ''
+        : ptr.toDartString();
   }
 
   @override
@@ -477,24 +614,21 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
       nativeSetBusyTimeout(resolveDbPtr(dbPtr), ms);
 
   @override
-  Future<int> enableWal(int dbPtr) async => nativeEnableWal(resolveDbPtr(dbPtr));
+  Future<int> enableWal(int dbPtr) async =>
+      nativeEnableWal(resolveDbPtr(dbPtr));
 
   // ── Statement lifecycle ────────────────────────────────────────────────
 
   @override
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(int dbPtr, String sql) async {
+  prepareQuery(int dbPtr, String sql) async {
     Pointer<Utf8> sqlPtr = nullptr;
     try {
       sqlPtr = sql.toNativeUtf8();
       final ptr = resolveDbPtr(dbPtr);
       final handle = nativePrepareQuery(ptr, sqlPtr);
       if (handle == sqliteInvalidStmtHandle) {
-        return (
-          handle: handle,
-          columnCount: 0,
-          columnNames: const <String>[],
-        );
+        return (handle: handle, columnCount: 0, columnNames: const <String>[]);
       }
       // Capture column metadata once — stable for the lifetime of the
       // prepared statement, available before the first step.
@@ -502,9 +636,11 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
       final names = <String>[];
       for (int i = 0; i < count; i++) {
         final namePtr = nativeGetColumnName(ptr, handle, i);
-        names.add((namePtr == nullptr || namePtr.address == 0)
-            ? ''
-            : namePtr.toDartString());
+        names.add(
+          (namePtr == nullptr || namePtr.address == 0)
+              ? ''
+              : namePtr.toDartString(),
+        );
       }
       return (handle: handle, columnCount: count, columnNames: names);
     } finally {
@@ -616,8 +752,12 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
       nativeBindFloat(resolveDbPtr(dbPtr), handle, index, value);
 
   @override
-  Future<int> bindDouble(int dbPtr, int handle, int index, double value) async =>
-      nativeBindDouble(resolveDbPtr(dbPtr), handle, index, value);
+  Future<int> bindDouble(
+    int dbPtr,
+    int handle,
+    int index,
+    double value,
+  ) async => nativeBindDouble(resolveDbPtr(dbPtr), handle, index, value);
 
   @override
   Future<int> bindText(int dbPtr, int handle, int index, String value) async {
@@ -631,14 +771,25 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   }
 
   @override
-  Future<int> bindBlob(int dbPtr, int handle, int index, List<int> value) async {
+  Future<int> bindBlob(
+    int dbPtr,
+    int handle,
+    int index,
+    List<int> value,
+  ) async {
     Pointer<Uint8> ptr = nullptr;
     try {
       ptr = calloc<Uint8>(value.length);
       for (var i = 0; i < value.length; i++) {
         ptr[i] = value[i];
       }
-      return nativeBindBlob(resolveDbPtr(dbPtr), handle, index, ptr, value.length);
+      return nativeBindBlob(
+        resolveDbPtr(dbPtr),
+        handle,
+        index,
+        ptr,
+        value.length,
+      );
     } finally {
       if (ptr != nullptr) calloc.free(ptr);
     }
@@ -669,7 +820,12 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   }
 
   @override
-  Future<int> bindNameInt64(int dbPtr, int handle, String name, int value) async {
+  Future<int> bindNameInt64(
+    int dbPtr,
+    int handle,
+    String name,
+    int value,
+  ) async {
     Pointer<Utf8> namePtr = nullptr;
     try {
       namePtr = name.toNativeUtf8();
@@ -680,7 +836,12 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   }
 
   @override
-  Future<int> bindNameFloat(int dbPtr, int handle, String name, double value) async {
+  Future<int> bindNameFloat(
+    int dbPtr,
+    int handle,
+    String name,
+    double value,
+  ) async {
     Pointer<Utf8> namePtr = nullptr;
     try {
       namePtr = name.toNativeUtf8();
@@ -691,7 +852,12 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   }
 
   @override
-  Future<int> bindNameDouble(int dbPtr, int handle, String name, double value) async {
+  Future<int> bindNameDouble(
+    int dbPtr,
+    int handle,
+    String name,
+    double value,
+  ) async {
     Pointer<Utf8> namePtr = nullptr;
     try {
       namePtr = name.toNativeUtf8();
@@ -702,7 +868,12 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   }
 
   @override
-  Future<int> bindNameText(int dbPtr, int handle, String name, String value) async {
+  Future<int> bindNameText(
+    int dbPtr,
+    int handle,
+    String name,
+    String value,
+  ) async {
     Pointer<Utf8> namePtr = nullptr;
     Pointer<Utf8> valuePtr = nullptr;
     try {
@@ -716,7 +887,12 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
   }
 
   @override
-  Future<int> bindNameBlob(int dbPtr, int handle, String name, List<int> value) async {
+  Future<int> bindNameBlob(
+    int dbPtr,
+    int handle,
+    String name,
+    List<int> value,
+  ) async {
     Pointer<Utf8> namePtr = nullptr;
     Pointer<Uint8> ptr = nullptr;
     try {
@@ -725,7 +901,13 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
       for (var i = 0; i < value.length; i++) {
         ptr[i] = value[i];
       }
-      return nativeBindNameBlob(resolveDbPtr(dbPtr), handle, namePtr, ptr, value.length);
+      return nativeBindNameBlob(
+        resolveDbPtr(dbPtr),
+        handle,
+        namePtr,
+        ptr,
+        value.length,
+      );
     } finally {
       if (ptr != nullptr) calloc.free(ptr);
       if (namePtr != nullptr) calloc.free(namePtr);
@@ -767,7 +949,11 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
 
   @override
   List<int> getColumnBlob(int dbPtr, int handle, int columnIndex) {
-    final length = nativeGetColumnBytes(resolveDbPtr(dbPtr), handle, columnIndex);
+    final length = nativeGetColumnBytes(
+      resolveDbPtr(dbPtr),
+      handle,
+      columnIndex,
+    );
     if (length <= 0) return const [];
     final ptr = nativeGetColumnBlob(resolveDbPtr(dbPtr), handle, columnIndex);
     if (ptr == nullptr || ptr.address == 0) return const [];
@@ -822,9 +1008,13 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
 
   @override
   Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
-      int poolPtr, int timeoutMs) async {
-    final reader =
-        nativePoolAcquireReaderBlocking(resolvePoolPtr(poolPtr), timeoutMs);
+    int poolPtr,
+    int timeoutMs,
+  ) async {
+    final reader = nativePoolAcquireReaderBlocking(
+      resolvePoolPtr(poolPtr),
+      timeoutMs,
+    );
     // Same-thread read: this direct-FFI path runs the acquire and the
     // status read back-to-back with no await between them, so the
     // per-thread native status is still this acquire's.
@@ -843,4 +1033,3 @@ abstract class DbasSqliteNativeAppBase extends DbasSqliteNativeInterface {
     nativeClosePool(resolvePoolPtr(poolPtr));
   }
 }
-

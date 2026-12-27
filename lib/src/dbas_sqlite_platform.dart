@@ -13,7 +13,9 @@ final class DbasSqlitePlatform {
 
   DbasSqlitePlatform._dbasSqlitePlatform();
 
-  static Future<DbasSqlitePlatform> getInstance({String dbName = 'dbas.db'}) async {
+  static Future<DbasSqlitePlatform> getInstance({
+    String dbName = 'dbas.db',
+  }) async {
     _getInterface(dbName: dbName);
     _instance ??= DbasSqlitePlatform._dbasSqlitePlatform();
     await _instance!.initialize(dbName);
@@ -27,7 +29,8 @@ final class DbasSqlitePlatform {
     return _delegate[dbName]!;
   }
 
-  Future<void> initialize(String name) async => await _delegate[name]!.initialize();
+  Future<void> initialize(String name) async =>
+      await _delegate[name]!.initialize();
 
   /// Test-only seam: routes every later platform call for [dbName]
   /// through [delegate] instead of the real one.
@@ -55,24 +58,27 @@ final class DbasSqlitePlatform {
   /// test's calls for that database.
   @visibleForTesting
   static void debugInjectDelegate(
-      String dbName, DbasSqliteNativeInterface delegate) {
+    String dbName,
+    DbasSqliteNativeInterface delegate,
+  ) {
     // Recorded so [debugResetDelegates] can undo exactly this and nothing
     // else. The PREVIOUS occupant is kept, not just the key: a reset that
     // removed the key instead would leave the injected database with no
     // entry at all, and every accessor above indexes the map with `!`.
-    _injectedDelegates[dbName] =
-        (injected: delegate, previous: _delegate[dbName]);
+    _injectedDelegates[dbName] = (
+      injected: delegate,
+      previous: _delegate[dbName],
+    );
     _delegate[dbName] = delegate;
   }
 
   /// Every delegate [debugInjectDelegate] has installed and not yet
   /// undone, with the entry it displaced.
   static final Map<
-      String,
-      ({
-        DbasSqliteNativeInterface injected,
-        DbasSqliteNativeInterface? previous
-      })> _injectedDelegates = {};
+    String,
+    ({DbasSqliteNativeInterface injected, DbasSqliteNativeInterface? previous})
+  >
+  _injectedDelegates = {};
 
   /// Undoes every [debugInjectDelegate] made since the last reset,
   /// restoring the entry each one displaced.
@@ -133,9 +139,13 @@ final class DbasSqlitePlatform {
     final dbName = _getDbName(fileName);
     final dbPtr = await _getInterface(dbName: dbName).openDb(fileName);
     final isOpened = _delegate[dbName]!.isOpened(dbPtr);
-    final lastError = isOpened ? null : _delegate[dbName]!.getLastDbError(dbPtr);
+    final lastError = isOpened
+        ? null
+        : _delegate[dbName]!.getLastDbError(dbPtr);
     if (dbPtr == 0 || !isOpened) {
-      final msg = (lastError != null && lastError.isNotEmpty) ? lastError : 'Unknown error';
+      final msg = (lastError != null && lastError.isNotEmpty)
+          ? lastError
+          : 'Unknown error';
       throw Exception('Failed to open db in: $fileName. Reason: $msg');
     }
     return DbasSqliteDb(dbName, dbPtr);
@@ -223,14 +233,17 @@ final class DbasSqlitePlatform {
   // ── Statement (handle-aware) ─────────────────────────────────────────
 
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(DbasSqliteDb db, String sql) async =>
-          await _delegate[db.name]!.prepareQuery(db.ptr, sql);
+  prepareQuery(DbasSqliteDb db, String sql) async =>
+      await _delegate[db.name]!.prepareQuery(db.ptr, sql);
 
   Future<int> finalizeStmt(DbasSqliteDb db, int handle) async =>
       await _delegate[db.name]!.finalizeStmt(db.ptr, handle);
 
-  Future<int> readRowAndCache(DbasSqliteDb db, int handle, RowData cache) async =>
-      await _delegate[db.name]!.readRowAndCache(db.ptr, handle, cache);
+  Future<int> readRowAndCache(
+    DbasSqliteDb db,
+    int handle,
+    RowData cache,
+  ) async => await _delegate[db.name]!.readRowAndCache(db.ptr, handle, cache);
 
   String? getLastStmtError(DbasSqliteDb db, int handle) =>
       _delegate[db.name]!.getLastStmtError(db.ptr, handle);
@@ -251,29 +264,61 @@ final class DbasSqlitePlatform {
       _delegate[db.name]!.bindInt64(db.ptr, handle, index, value);
   Future<int> bindFloat(DbasSqliteDb db, int handle, int index, double value) =>
       _delegate[db.name]!.bindFloat(db.ptr, handle, index, value);
-  Future<int> bindDouble(DbasSqliteDb db, int handle, int index, double value) =>
-      _delegate[db.name]!.bindDouble(db.ptr, handle, index, value);
+  Future<int> bindDouble(
+    DbasSqliteDb db,
+    int handle,
+    int index,
+    double value,
+  ) => _delegate[db.name]!.bindDouble(db.ptr, handle, index, value);
   Future<int> bindText(DbasSqliteDb db, int handle, int index, String value) =>
       _delegate[db.name]!.bindText(db.ptr, handle, index, value);
-  Future<int> bindBlob(DbasSqliteDb db, int handle, int index, List<int> value) =>
-      _delegate[db.name]!.bindBlob(db.ptr, handle, index, value);
+  Future<int> bindBlob(
+    DbasSqliteDb db,
+    int handle,
+    int index,
+    List<int> value,
+  ) => _delegate[db.name]!.bindBlob(db.ptr, handle, index, value);
 
   // ── Bindings (named, async) ──────────────────────────────────────────
 
   Future<int> bindNameNull(DbasSqliteDb db, int handle, String name) =>
       _delegate[db.name]!.bindNameNull(db.ptr, handle, name);
-  Future<int> bindNameInt(DbasSqliteDb db, int handle, String name, int value) =>
-      _delegate[db.name]!.bindNameInt(db.ptr, handle, name, value);
-  Future<int> bindNameInt64(DbasSqliteDb db, int handle, String name, int value) =>
-      _delegate[db.name]!.bindNameInt64(db.ptr, handle, name, value);
-  Future<int> bindNameFloat(DbasSqliteDb db, int handle, String name, double value) =>
-      _delegate[db.name]!.bindNameFloat(db.ptr, handle, name, value);
-  Future<int> bindNameDouble(DbasSqliteDb db, int handle, String name, double value) =>
-      _delegate[db.name]!.bindNameDouble(db.ptr, handle, name, value);
-  Future<int> bindNameText(DbasSqliteDb db, int handle, String name, String value) =>
-      _delegate[db.name]!.bindNameText(db.ptr, handle, name, value);
-  Future<int> bindNameBlob(DbasSqliteDb db, int handle, String name, List<int> value) =>
-      _delegate[db.name]!.bindNameBlob(db.ptr, handle, name, value);
+  Future<int> bindNameInt(
+    DbasSqliteDb db,
+    int handle,
+    String name,
+    int value,
+  ) => _delegate[db.name]!.bindNameInt(db.ptr, handle, name, value);
+  Future<int> bindNameInt64(
+    DbasSqliteDb db,
+    int handle,
+    String name,
+    int value,
+  ) => _delegate[db.name]!.bindNameInt64(db.ptr, handle, name, value);
+  Future<int> bindNameFloat(
+    DbasSqliteDb db,
+    int handle,
+    String name,
+    double value,
+  ) => _delegate[db.name]!.bindNameFloat(db.ptr, handle, name, value);
+  Future<int> bindNameDouble(
+    DbasSqliteDb db,
+    int handle,
+    String name,
+    double value,
+  ) => _delegate[db.name]!.bindNameDouble(db.ptr, handle, name, value);
+  Future<int> bindNameText(
+    DbasSqliteDb db,
+    int handle,
+    String name,
+    String value,
+  ) => _delegate[db.name]!.bindNameText(db.ptr, handle, name, value);
+  Future<int> bindNameBlob(
+    DbasSqliteDb db,
+    int handle,
+    String name,
+    List<int> value,
+  ) => _delegate[db.name]!.bindNameBlob(db.ptr, handle, name, value);
 
   // ── Connection state accessors ───────────────────────────────────────
 
@@ -300,7 +345,11 @@ final class DbasSqlitePlatform {
 
   // ── Connection Pool ──────────────────────────────────────────────────
 
-  Future<int> createPool(String dbName, String fileName, int readerCount) async {
+  Future<int> createPool(
+    String dbName,
+    String fileName,
+    int readerCount,
+  ) async {
     final delegate = _getInterface(dbName: dbName);
     await delegate.initialize();
     return await delegate.createPool(fileName, readerCount);
@@ -313,7 +362,10 @@ final class DbasSqlitePlatform {
       _delegate[dbName]!.poolAcquireReader(poolPtr);
 
   Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
-          String dbName, int poolPtr, int timeoutMs) async =>
+    String dbName,
+    int poolPtr,
+    int timeoutMs,
+  ) async =>
       await _delegate[dbName]!.poolAcquireReaderBlocking(poolPtr, timeoutMs);
 
   void poolReleaseReader(String dbName, int poolPtr, int readerPtr) =>

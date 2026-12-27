@@ -11,12 +11,7 @@ import 'package:dbas_sqlite/src/dbas_sqlite.dart';
 import 'package:dbas_sqlite/src/dbas_sqlite_row_cache.dart';
 import 'package:dbas_sqlite/src/exceptions/dbas_sqlite_exception.dart';
 import 'package:dbas_sqlite/src/stub/dbas_sqlite_db_stub.dart'
-    show
-        sqliteOk,
-        sqliteRow,
-        sqliteDone,
-        sqliteMisuse,
-        sqliteInvalidStmtHandle;
+    show sqliteOk, sqliteRow, sqliteDone, sqliteMisuse, sqliteInvalidStmtHandle;
 import 'dbas_sqlite_native_interface.dart';
 import 'web/dbas_sqlite_web_live_pool.dart';
 import 'web/dbas_sqlite_web_pool.dart';
@@ -389,10 +384,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
           )
           .toDart;
       await dir
-          .getFileHandle(
-            fileName,
-            web.FileSystemGetFileOptions(create: false),
-          )
+          .getFileHandle(fileName, web.FileSystemGetFileOptions(create: false))
           .toDart;
       return true;
     } catch (e, st) {
@@ -601,6 +593,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     // getUniqueErrorCode after the originating worker failure still
     // see them.
   }
+
   @override
   int getAffectedRows(int dbPtr) => _lastAffectedRows;
   @override
@@ -648,7 +641,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
 
   @override
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(int dbPtr, String sql) async {
+  prepareQuery(int dbPtr, String sql) async {
     // Gate + count the prepare so a destructive op cannot tear the pool
     // down between this call and the statement's later bind/read/finalize
     // steps. The in-flight count covers the prepare round-trip itself;
@@ -786,8 +779,10 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
         // (one row + close, no waste) and only +1 round-trip versus
         // an all-bulk approach for multi-row scans.
         state.firstFetchDone = true;
-        final result =
-            await state.pool.streamReadRow(state.cursor, state.columnNames);
+        final result = await state.pool.streamReadRow(
+          state.cursor,
+          state.columnNames,
+        );
         if (result.rc == sqliteRow) {
           cache.columns = result.columns;
           return sqliteRow;
@@ -801,7 +796,10 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
 
       // Subsequent steps: bulk-fetch up to chunkSize rows.
       final result = await state.pool.streamReadRows(
-          state.cursor, state.columnNames, _readRowsChunkSize);
+        state.cursor,
+        state.columnNames,
+        _readRowsChunkSize,
+      );
       state.hasMore = result.hasMore;
       for (final row in result.rows) {
         state.chunk.add(row);
@@ -856,8 +854,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
     if (state.countersFetched) return;
     state.countersFetched = true;
     try {
-      state.affectedRows =
-          await state.pool.streamAffectedRows(state.cursor);
+      state.affectedRows = await state.pool.streamAffectedRows(state.cursor);
     } catch (e, st) {
       developer.log(
         'DbasSqliteNativeWeb: getStmtAffectedRows failed at SQLITE_DONE',
@@ -872,8 +869,9 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
       state.lastError ??= 'getStmtAffectedRows failed at SQLITE_DONE: $e';
     }
     try {
-      state.lastInsertedId =
-          await state.pool.streamLastInsertedId(state.cursor);
+      state.lastInsertedId = await state.pool.streamLastInsertedId(
+        state.cursor,
+      );
     } catch (e, st) {
       developer.log(
         'DbasSqliteNativeWeb: getStmtLastInsertedId failed at SQLITE_DONE',
@@ -881,8 +879,7 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
         error: e,
         stackTrace: st,
       );
-      state.lastError ??=
-          'getStmtLastInsertedId failed at SQLITE_DONE: $e';
+      state.lastError ??= 'getStmtLastInsertedId failed at SQLITE_DONE: $e';
     }
   }
 
@@ -974,8 +971,11 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
       _bindOne(handle, index, value);
   @override
   Future<int> bindBlob(int dbPtr, int handle, int index, List<int> value) =>
-      _bindOne(handle, index,
-          value is Uint8List ? value : Uint8List.fromList(value));
+      _bindOne(
+        handle,
+        index,
+        value is Uint8List ? value : Uint8List.fromList(value),
+      );
 
   @override
   Future<int> bindNameNull(int dbPtr, int handle, String name) =>
@@ -990,15 +990,26 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   Future<int> bindNameFloat(int dbPtr, int handle, String name, double value) =>
       _bindOne(handle, name, value);
   @override
-  Future<int> bindNameDouble(int dbPtr, int handle, String name, double value) =>
-      _bindOne(handle, name, value);
+  Future<int> bindNameDouble(
+    int dbPtr,
+    int handle,
+    String name,
+    double value,
+  ) => _bindOne(handle, name, value);
   @override
   Future<int> bindNameText(int dbPtr, int handle, String name, String value) =>
       _bindOne(handle, name, value);
   @override
-  Future<int> bindNameBlob(int dbPtr, int handle, String name, List<int> value) =>
-      _bindOne(handle, name,
-          value is Uint8List ? value : Uint8List.fromList(value));
+  Future<int> bindNameBlob(
+    int dbPtr,
+    int handle,
+    String name,
+    List<int> value,
+  ) => _bindOne(
+    handle,
+    name,
+    value is Uint8List ? value : Uint8List.fromList(value),
+  );
 
   // ── Per-handle column accessors ──────────────────────────────────────
   // Native uses these inside its own `readRowAndCache` to walk the
@@ -1009,9 +1020,10 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   // rather than silently returning defaults.
 
   Never _webStubUnreachable(String method) => throw UnsupportedError(
-      'Web platform does not use per-handle $method — DbasSqliteReader '
-      'reads from the per-row RowData cache populated by '
-      'readRowAndCache.');
+    'Web platform does not use per-handle $method — DbasSqliteReader '
+    'reads from the per-row RowData cache populated by '
+    'readRowAndCache.',
+  );
 
   @override
   bool isNull(int dbPtr, int handle, int colIndex) =>
@@ -1071,7 +1083,9 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   int poolAcquireReader(int poolPtr) => _readerConn;
   @override
   Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
-          int poolPtr, int timeoutMs) async =>
+    int poolPtr,
+    int timeoutMs,
+  ) async =>
       // The web pool is a single per-instance connection that's always
       // available; there is no busy/closing contention to report.
       (readerPtr: _readerConn, status: PoolAcquireStatus.ok);
@@ -1086,10 +1100,10 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   // ── Helpers ───────────────────────────────────────────────────────────
 
   Future<WebLivePool> _bootLivePool(int readerCount) => bootWebLivePool(
-        dbName: dbName,
-        readerCount: readerCount,
-        onDatabaseChanged: () => _databaseChanged.add(null),
-      );
+    dbName: dbName,
+    readerCount: readerCount,
+    onDatabaseChanged: () => _databaseChanged.add(null),
+  );
 
   Future<void> _ensurePool() async {
     final existing = _pool;
@@ -1244,7 +1258,8 @@ class DbasSqliteNativeWeb extends DbasSqliteNativeInterface {
   /// `dart:developer` rather than rethrown, so callers see the real
   /// root cause instead of a downstream cleanup error.
   Future<T> _withTempPool<T>(
-      Future<T> Function(DbasSqliteWebPool pool) action) async {
+    Future<T> Function(DbasSqliteWebPool pool) action,
+  ) async {
     final pool = await DbasSqliteWebPool.create(dbName: dbName);
     try {
       return await action(pool);

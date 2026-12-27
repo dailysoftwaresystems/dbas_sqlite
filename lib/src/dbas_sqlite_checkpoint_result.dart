@@ -48,6 +48,7 @@ class DbasSqliteCheckpointResult {
   bool get isComplete => checkpointed == log;
 
   @override
-  String toString() => 'DbasSqliteCheckpointResult(busy: $busy, log: $log, '
+  String toString() =>
+      'DbasSqliteCheckpointResult(busy: $busy, log: $log, '
       'checkpointed: $checkpointed, isComplete: $isComplete)';
 }

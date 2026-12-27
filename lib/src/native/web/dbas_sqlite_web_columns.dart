@@ -52,7 +52,7 @@ ColumnData classifyJsColumnValue(JSAny? raw) {
     final n = (raw as JSNumber).toDartDouble;
     if (n.isFinite &&
         n.truncateToDouble() == n &&
-        n.abs() <= 9007199254740992.0 /* 2^53 — Dart-on-web safe int */) {
+        n.abs() <= 9007199254740992.0 /* 2^53 — Dart-on-web safe int */ ) {
       return ColumnData(type: 1, isNull: false, value: n.toInt());
     }
     return ColumnData(type: 2, isNull: false, value: n);
@@ -62,17 +62,24 @@ ColumnData classifyJsColumnValue(JSAny? raw) {
   }
   if (raw.isA<JSUint8Array>()) {
     return ColumnData(
-        type: 4, isNull: false, value: (raw as JSUint8Array).toDart);
+      type: 4,
+      isNull: false,
+      value: (raw as JSUint8Array).toDart,
+    );
   }
   if (raw.isA<JSArrayBuffer>()) {
     return ColumnData(
-        type: 4,
-        isNull: false,
-        value: (raw as JSArrayBuffer).toDart.asUint8List());
+      type: 4,
+      isNull: false,
+      value: (raw as JSArrayBuffer).toDart.asUint8List(),
+    );
   }
   // Defensive — the worker only emits the typed forms above. Surface an
   // unexpected type as TEXT rather than NULL so the caller can at least
   // see the value.
   return ColumnData(
-      type: 3, isNull: false, value: 'unsupported:${raw.runtimeType}');
+    type: 3,
+    isNull: false,
+    value: 'unsupported:${raw.runtimeType}',
+  );
 }

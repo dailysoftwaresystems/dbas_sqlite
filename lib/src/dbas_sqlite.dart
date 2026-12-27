@@ -314,8 +314,8 @@ class DbasSqlite {
         developer.log(
           'DbasSqlite.onDiagnostic threw while reporting a diagnostic; the '
           '${publishedToDeveloperLog ? 'message above was still published '
-              'to dart:developer' : 'original message did not reach '
-              'dart:developer either'}, and the operation that reported it '
+                    'to dart:developer' : 'original message did not reach '
+                    'dart:developer either'}, and the operation that reported it '
           'continues.',
           name: name,
           error: e,
@@ -545,8 +545,11 @@ class DbasSqlite {
   /// skipping it. Defaults to `false` (C#/SQLite-compatible behaviour).
   bool throwOnMissingNamedParams = false;
 
-  DbasSqlite._dbasSqlite(this._platform, this.dbName,
-      {this.throwOnMissingNamedParams = false});
+  DbasSqlite._dbasSqlite(
+    this._platform,
+    this.dbName, {
+    this.throwOnMissingNamedParams = false,
+  });
 
   /// Returns a singleton instance of [DbasSqlite] for the given
   /// [dbName]. Defaults to `'dbas.db'`.
@@ -631,8 +634,10 @@ class DbasSqlite {
   /// chunked-attach protocol with per-chunk ACK backpressure, so the
   /// worker holds at most one chunk at a time. Use this for imports
   /// large enough that the in-memory [attachDb] would be wasteful.
-  Future<DbasSqlite> attachStreamDb(Stream<List<int>> stream,
-      {bool openDb = true}) async {
+  Future<DbasSqlite> attachStreamDb(
+    Stream<List<int>> stream, {
+    bool openDb = true,
+  }) async {
     // Resolved before the guard — see [attachDb] for why the order matters.
     final fileName = await getAppDatabasePath(dbName: dbName);
     await _releaseInstanceSlotForAttach();
@@ -779,8 +784,10 @@ class DbasSqlite {
   Future<void> streamCopyDb(String destDbName) async {
     // Order is load-bearing: fold the WAL into the main `.db` BEFORE the
     // raw file read below, which never looks at the `-wal`.
-    await _checkpointBeforeRawFileAccess('streamCopyDb("$destDbName")',
-        takeWriterLock: true);
+    await _checkpointBeforeRawFileAccess(
+      'streamCopyDb("$destDbName")',
+      takeWriterLock: true,
+    );
     final src = await getAppDatabasePath(dbName: dbName);
     final dest = await getAppDatabasePath(dbName: destDbName);
     await _platform.streamCopyDb(src, dest);
@@ -1050,7 +1057,11 @@ class DbasSqlite {
         .listen((_) => _databaseChanged.add(null));
 
     if (readerPoolSize > 0) {
-      final poolPtr = await _platform.createPool(dbName, fileName, readerPoolSize);
+      final poolPtr = await _platform.createPool(
+        dbName,
+        fileName,
+        readerPoolSize,
+      );
       if (poolPtr != 0) {
         _poolPtr = poolPtr;
         _readerPoolSize = readerPoolSize;
@@ -1164,8 +1175,8 @@ class DbasSqlite {
       'PRAGMA synchronous=FULL',
       DbasSqliteErrorCode.walSynchronousFullFailed,
       'The writer would silently fall back to whatever durability the '
-      'prebuilt C library happens to be compiled with — an invisible, '
-      'unpinned default.',
+          'prebuilt C library happens to be compiled with — an invisible, '
+          'unpinned default.',
     );
   }
 
@@ -1199,15 +1210,14 @@ class DbasSqlite {
   /// init and fails pool creation with `INIT_FAILED` if it cannot, so
   /// the guarantee is established there — same policy, enforced one
   /// layer down. Mirrors [setBusyTimeout]'s web no-op rationale.
-  Future<void> _enableWriterAutoCheckpoint(
-      DbasSqliteDb writer, String caller) {
+  Future<void> _enableWriterAutoCheckpoint(DbasSqliteDb writer, String caller) {
     return _applyWalWriterPragma(
       writer,
       caller,
       'PRAGMA wal_autocheckpoint=1',
       DbasSqliteErrorCode.walAutoCheckpointFailed,
       'Without it, committed data would stay in the -wal and any read of '
-      'the main .db file alone would silently miss it.',
+          'the main .db file alone would silently miss it.',
     );
   }
 
@@ -1625,8 +1635,10 @@ class DbasSqlite {
     // default case look healthy is only SQLite's LAST-connection
     // auto-checkpoint, which disappears the moment anything else still
     // has the database open.
-    await _checkpointBeforeRawFileAccess('closeDb("$dbName")',
-        takeWriterLock: false);
+    await _checkpointBeforeRawFileAccess(
+      'closeDb("$dbName")',
+      takeWriterLock: false,
+    );
 
     // Capture the handles into locals, and null `_db` BEFORE awaiting the
     // destructive dispatch below.
@@ -1939,8 +1951,10 @@ class DbasSqlite {
       final acquired = <int>[];
       try {
         for (int i = 0; i < _readerPoolSize; i++) {
-          final acquire =
-              await delegate.poolAcquireReaderBlocking(poolPtr, acquireMs);
+          final acquire = await delegate.poolAcquireReaderBlocking(
+            poolPtr,
+            acquireMs,
+          );
           if (acquire.readerPtr == 0) {
             if (acquire.status == PoolAcquireStatus.closing) {
               throw DbasSqliteException.dart(
@@ -2239,18 +2253,22 @@ class DbasSqlite {
               sqliteUniqueCode: _platform.getUniqueErrorCode(conn),
             )
           : DbasSqliteException.dart(
-              DbasSqliteErrorCode.checkpointPrepareFailed, msg);
+              DbasSqliteErrorCode.checkpointPrepareFailed,
+              msg,
+            );
     }
     try {
       final cache = RowData();
       final rc = await _platform.readRowAndCache(conn, prep.handle, cache);
       final columns = cache.columns;
       if (rc != sqliteRow || columns == null || columns.length < 3) {
-        final err = _platform.getLastStmtError(conn, prep.handle) ??
+        final err =
+            _platform.getLastStmtError(conn, prep.handle) ??
             _platform.getLastDbError(conn) ??
             'rc=$rc';
         final primary = _platform.getErrorCode(conn);
-        final msg = '"$sql" produced no (busy, log, checkpointed) row '
+        final msg =
+            '"$sql" produced no (busy, log, checkpointed) row '
             '(rc=$rc, columns=${columns?.length ?? 0}): $err';
         throw primary != null
             ? DbasSqliteException.sqlite(
@@ -2260,7 +2278,9 @@ class DbasSqlite {
                 sqliteUniqueCode: _platform.getUniqueErrorCode(conn),
               )
             : DbasSqliteException.dart(
-                DbasSqliteErrorCode.checkpointFailed, msg);
+                DbasSqliteErrorCode.checkpointFailed,
+                msg,
+              );
       }
       // A database that is NOT in WAL mode reports (0, -1, -1) here —
       // a legitimate "there was no WAL to fold", which
@@ -2702,7 +2722,8 @@ class DbasSqlite {
           liftedPrimary = rollbackError.sqliteCode;
           liftedUnique = rollbackError.sqliteUniqueCode;
         }
-        final msg = 'COMMIT failed: $originalError. '
+        final msg =
+            'COMMIT failed: $originalError. '
             'Additionally, rollback also failed: $rollbackError. '
             'The database may be in an inconsistent state.';
         final ex = liftedPrimary != null
@@ -2892,7 +2913,8 @@ class DbasSqlite {
           liftedPrimary = rollbackError.sqliteCode;
           liftedUnique = rollbackError.sqliteUniqueCode;
         }
-        final msg = 'Transaction failed: $originalError. '
+        final msg =
+            'Transaction failed: $originalError. '
             'Additionally, rollback also failed: $rollbackError. '
             'The database may be in an inconsistent state.';
         final ex = liftedPrimary != null
@@ -3036,7 +3058,8 @@ class DbasSqlite {
       // all run in this one synchronous turn, so no other flow can
       // observe a half-registered script.
       nativeOp = beginNativeOpInternal(
-          nativeOpLabelInternal('executeScript', sql));
+        nativeOpLabelInternal('executeScript', sql),
+      );
       final dispatch = _platform.executeSql(conn, sql);
       if (reentrantOp != null) {
         trackReentrantWriterOpDispatchInternal(reentrantOp, dispatch);
@@ -3148,14 +3171,16 @@ class DbasSqlite {
       timer = Timer(Duration(milliseconds: timeoutMs), () {
         if (waiter.isCompleted) return;
         _writerWaitQueue.remove(waiter);
-        waiter.completeError(DbasSqliteException.dart(
-          DbasSqliteErrorCode.writerLockWaitTimeout,
-          'Writer-lock wait timed out after ${timeoutMs}ms — the lock is '
-          'held by another transaction or write that never released it. '
-          'If this was beginTransaction(strict: true), check whether the '
-          'calling flow already owns the transaction: strict mode never '
-          'joins, so it would be waiting on itself.',
-        ));
+        waiter.completeError(
+          DbasSqliteException.dart(
+            DbasSqliteErrorCode.writerLockWaitTimeout,
+            'Writer-lock wait timed out after ${timeoutMs}ms — the lock is '
+            'held by another transaction or write that never released it. '
+            'If this was beginTransaction(strict: true), check whether the '
+            'calling flow already owns the transaction: strict mode never '
+            'joins, so it would be waiting on itself.',
+          ),
+        );
       });
     }
     try {
@@ -3276,12 +3301,14 @@ class DbasSqlite {
     final timer = Timer(Duration(milliseconds: timeoutMs), () {
       if (waiter.isCompleted) return;
       _readerSlotWaitQueue.remove(waiter);
-      waiter.completeError(DbasSqliteException.dart(
-        DbasSqliteErrorCode.readerSlotWaitTimeout,
-        'Dart-side reader-slot wait timed out after ${timeoutMs}ms — '
-        'all pool readers are busy. Close in-flight readers or raise '
-        'DbasSqlite.kPoolAcquireTimeoutMs.',
-      ));
+      waiter.completeError(
+        DbasSqliteException.dart(
+          DbasSqliteErrorCode.readerSlotWaitTimeout,
+          'Dart-side reader-slot wait timed out after ${timeoutMs}ms — '
+          'all pool readers are busy. Close in-flight readers or raise '
+          'DbasSqlite.kPoolAcquireTimeoutMs.',
+        ),
+      );
     });
     try {
       await waiter.future;
@@ -3329,6 +3356,7 @@ class DbasSqlite {
   void markTransactionWriteInternal() {
     if (_isInTransaction) _transactionHasWrites = true;
   }
+
   int get poolAcquireTimeoutMsInternal =>
       debugPoolAcquireTimeoutMs ?? kPoolAcquireTimeoutMs;
   void unregisterStatementInternal(DbasSqliteStatement stmt) =>
@@ -3389,7 +3417,9 @@ class DbasSqlite {
   /// inherit the operation's error, and the operation's real caller is
   /// already awaiting it.
   void trackReentrantWriterOpDispatchInternal(
-      ReentrantWriterOpToken token, Future<void> dispatch) {
+    ReentrantWriterOpToken token,
+    Future<void> dispatch,
+  ) {
     final op = _reentrantWriterOps[token.id];
     if (op == null || op.generation != token.generation) return;
     op.dispatch = dispatch
@@ -3465,35 +3495,35 @@ class DbasSqlite {
   /// waits — see there for why the wait is unbounded and why that makes
   /// this mandatory rather than decorative. [waited] is already running.
   Timer _startReentrantWriterDrainStallReporter(Stopwatch waited) {
-    final everyMs = debugReentrantWriterDrainStallReportMs ??
+    final everyMs =
+        debugReentrantWriterDrainStallReportMs ??
         kReentrantWriterDrainStallReportMs;
-    return Timer.periodic(
-      Duration(milliseconds: everyMs < 1 ? 1 : everyMs),
-      (_) {
-        _reentrantWriterDrainStallReports++;
-        // Counted live rather than from the snapshot being awaited: a
-        // count that keeps changing means dispatches are churning and the
-        // drain is not converging, while a steady one means a single
-        // write never handed back. Same message, two different bugs.
-        final stillPending = _reentrantWriterOps.values
-            .where((op) => op.dispatch != null)
-            .length;
-        reportDiagnosticInternal(
-          'rollback: waited ${waited.elapsedMilliseconds}ms so far for '
-          '$stillPending in-transaction write dispatch(es) to hand back, '
-          'and is still waiting. The wait is UNBOUNDED by design and no '
-          'timeout covers it: closeDb() runs this drain BEFORE its '
-          'native-operation drain, so kNativeOpDrainTimeoutMs never fires '
-          'for it, and a .timeout() here would abandon the rollback rather '
-          'than cancel it — the detached ROLLBACK could then land on a '
-          'connection teardown had already moved on to destroying. A '
-          'dispatch that never hands back means an executeSql issued '
-          'inside this transaction and never awaited, on a worker that is '
-          'gone or wedged.',
-          name: 'dbas_sqlite.DbasSqlite',
-        );
-      },
-    );
+    return Timer.periodic(Duration(milliseconds: everyMs < 1 ? 1 : everyMs), (
+      _,
+    ) {
+      _reentrantWriterDrainStallReports++;
+      // Counted live rather than from the snapshot being awaited: a
+      // count that keeps changing means dispatches are churning and the
+      // drain is not converging, while a steady one means a single
+      // write never handed back. Same message, two different bugs.
+      final stillPending = _reentrantWriterOps.values
+          .where((op) => op.dispatch != null)
+          .length;
+      reportDiagnosticInternal(
+        'rollback: waited ${waited.elapsedMilliseconds}ms so far for '
+        '$stillPending in-transaction write dispatch(es) to hand back, '
+        'and is still waiting. The wait is UNBOUNDED by design and no '
+        'timeout covers it: closeDb() runs this drain BEFORE its '
+        'native-operation drain, so kNativeOpDrainTimeoutMs never fires '
+        'for it, and a .timeout() here would abandon the rollback rather '
+        'than cancel it — the detached ROLLBACK could then land on a '
+        'connection teardown had already moved on to destroying. A '
+        'dispatch that never hands back means an executeSql issued '
+        'inside this transaction and never awaited, on a worker that is '
+        'gone or wedged.',
+        name: 'dbas_sqlite.DbasSqlite',
+      );
+    });
   }
 
   // ── Native-operation registry ────────────────────────────────────────
@@ -3700,7 +3730,9 @@ class DbasSqlite {
     // while a set of young ages means operations kept arriving and the
     // drain never converged. Same message, two very different bugs.
     final outstanding = _nativeOps.values
-        .map((op) => '${op.label} [in flight ${op.elapsed.elapsedMilliseconds}ms]')
+        .map(
+          (op) => '${op.label} [in flight ${op.elapsed.elapsedMilliseconds}ms]',
+        )
         .join('; ');
     return DbasSqliteException.dart(
       DbasSqliteErrorCode.closeDbNativeOpDrainTimeout,
@@ -3762,7 +3794,10 @@ class DbasSqlite {
           ? timeoutMs
           : (timeoutMs - stopwatch.elapsedMilliseconds).clamp(1, timeoutMs);
       final acquire = await _platform.poolAcquireReaderBlocking(
-          dbName, _poolPtr!, remaining);
+        dbName,
+        _poolPtr!,
+        remaining,
+      );
       if (acquire.readerPtr != 0) {
         return acquire.readerPtr;
       }

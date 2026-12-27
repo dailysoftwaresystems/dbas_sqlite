@@ -55,8 +55,11 @@ class DbasSqliteWebWorkerError implements Exception {
   /// or when the C library reported only the primary rc.
   final int? sqliteUniqueCode;
 
-  DbasSqliteWebWorkerError(this.message,
-      {this.sqliteCode, this.sqliteUniqueCode});
+  DbasSqliteWebWorkerError(
+    this.message, {
+    this.sqliteCode,
+    this.sqliteUniqueCode,
+  });
 
   @override
   String toString() {
@@ -79,21 +82,30 @@ class DbasSqliteWebWorkerError implements Exception {
 /// because they mean the same whichever call they interrupt: it has run
 /// nothing. Everything else is a [DbasSqliteWebWorkerError], with [code]
 /// prefixed onto [message].
-Exception webPoolError(String? code, String message,
-    {int? rc, int? extendedRc}) {
+Exception webPoolError(
+  String? code,
+  String message, {
+  int? rc,
+  int? extendedRc,
+}) {
   switch (code) {
     case 'DATABASE_IN_USE':
       return DbasSqliteException.sqlite(
-          DbasSqliteErrorCode.databaseInUse, message,
-          sqliteCode: sqliteBusy);
+        DbasSqliteErrorCode.databaseInUse,
+        message,
+        sqliteCode: sqliteBusy,
+      );
     case 'DATABASE_REPLACED':
       return DbasSqliteException.dart(
-          DbasSqliteErrorCode.databaseReplaced, message);
+        DbasSqliteErrorCode.databaseReplaced,
+        message,
+      );
   }
   return DbasSqliteWebWorkerError(
-      '${code != null ? '[$code] ' : ''}$message',
-      sqliteCode: rc,
-      sqliteUniqueCode: extendedRc);
+    '${code != null ? '[$code] ' : ''}$message',
+    sqliteCode: rc,
+    sqliteUniqueCode: extendedRc,
+  );
 }
 
 /// Builds the [webPoolError] from the dartified `err` map
@@ -240,10 +252,15 @@ class DbasSqliteWebPool {
       _streamHandlers.clear();
       for (final entry in handlers.entries) {
         try {
-          final errMsg = <String, dynamic>{
-            'id': entry.key,
-            'error': {'code': 'WORKER_CRASHED', 'message': error.toString()},
-          }.jsify() as _JSObj;
+          final errMsg =
+              <String, dynamic>{
+                    'id': entry.key,
+                    'error': {
+                      'code': 'WORKER_CRASHED',
+                      'message': error.toString(),
+                    },
+                  }.jsify()
+                  as _JSObj;
           entry.value(errMsg);
         } catch (handlerError) {
           developer.log(
@@ -323,11 +340,13 @@ class DbasSqliteWebPool {
     final completer = Completer<dynamic>();
     _requests[id] = completer;
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': action,
-        'payload': payload ?? {},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': action,
+          'payload': payload ?? {},
+        }.jsify(),
+      );
     } catch (e) {
       _requests.remove(id);
       completer.completeError(e);
@@ -380,11 +399,13 @@ class DbasSqliteWebPool {
     final payload = <String, dynamic>{'sql': sql};
     if (params != null) payload['params'] = params;
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'exec',
-        'payload': payload,
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'exec',
+          'payload': payload,
+        }.jsify(),
+      );
     } catch (e) {
       _streamHandlers.remove(id);
       completer.completeError(e);
@@ -412,7 +433,9 @@ class DbasSqliteWebPool {
     if (params != null) payload['params'] = params;
     final result = await send('query', payload);
     if (result is List) {
-      return result.map((row) => Map<String, dynamic>.from(row as Map)).toList();
+      return result
+          .map((row) => Map<String, dynamic>.from(row as Map))
+          .toList();
     }
     if (result == null) return [];
     throw StateError('Unexpected query result type: ${result.runtimeType}');
@@ -440,20 +463,14 @@ class DbasSqliteWebPool {
   /// handle (a `BigInt`, opaque to Dart) plus column metadata captured
   /// at prepare time. The worker holds the SHARED reader fence across
   /// the statement's lifetime; it is released by [finalizeStmt].
-  Future<
-      ({
-        JSAny rawHandle,
-        int columnCount,
-        List<String> columnNames
-      })> prepareQueryStream(String sql) {
+  Future<({JSAny rawHandle, int columnCount, List<String> columnNames})>
+  prepareQueryStream(String sql) {
     if (_closed) throw StateError('Pool is closed for "$dbName"');
     final id = _nextId++;
-    final completer = Completer<
-        ({
-          JSAny rawHandle,
-          int columnCount,
-          List<String> columnNames
-        })>();
+    final completer =
+        Completer<
+          ({JSAny rawHandle, int columnCount, List<String> columnNames})
+        >();
 
     _streamHandlers[id] = (_JSObj jsData) {
       _streamHandlers.remove(id);
@@ -466,18 +483,19 @@ class DbasSqliteWebPool {
       final resultProp = jsData['result'];
       if (resultProp == null || resultProp.isUndefinedOrNull) {
         completer.completeError(
-            Exception('prepareQuery: worker returned no result for "$sql"'));
+          Exception('prepareQuery: worker returned no result for "$sql"'),
+        );
         return;
       }
       final result = resultProp as _JSObj;
       final handleRaw = result['handle'];
       if (handleRaw == null || handleRaw.isUndefinedOrNull) {
         completer.completeError(
-            Exception('prepareQuery: response missing handle for "$sql"'));
+          Exception('prepareQuery: response missing handle for "$sql"'),
+        );
         return;
       }
-      final cc =
-          ((result['columnCount'] as JSNumber).toDartDouble).toInt();
+      final cc = ((result['columnCount'] as JSNumber).toDartDouble).toInt();
       final namesRaw = result['columnNames'];
       final names = <String>[];
       if (namesRaw != null && !namesRaw.isUndefinedOrNull) {
@@ -498,11 +516,13 @@ class DbasSqliteWebPool {
     };
 
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'prepareQuery',
-        'payload': <String, dynamic>{'sql': sql},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'prepareQuery',
+          'payload': <String, dynamic>{'sql': sql},
+        }.jsify(),
+      );
     } catch (e) {
       _streamHandlers.remove(id);
       completer.completeError(e);
@@ -526,11 +546,13 @@ class DbasSqliteWebPool {
     if (params != null) payload['params'] = params;
 
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'bindParams',
-        'payload': payload,
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'bindParams',
+          'payload': payload,
+        }.jsify(),
+      );
     } catch (e) {
       _requests.remove(id);
       completer.completeError(e);
@@ -569,11 +591,13 @@ class DbasSqliteWebPool {
     };
 
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'bindParam',
-        'payload': payload,
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'bindParam',
+          'payload': payload,
+        }.jsify(),
+      );
     } catch (e) {
       _requests.remove(id);
       completer.completeError(e);
@@ -594,11 +618,12 @@ class DbasSqliteWebPool {
   /// exactly one round-trip and exits without fetching additional
   /// rows. Subsequent steps use [readRows] to bulk-fetch chunks.
   Future<({int rc, List<ColumnData>? columns})> readRow(
-      JSAny rawHandle, List<String> columnNames) {
+    JSAny rawHandle,
+    List<String> columnNames,
+  ) {
     if (_closed) throw StateError('Pool is closed for "$dbName"');
     final id = _nextId++;
-    final completer =
-        Completer<({int rc, List<ColumnData>? columns})>();
+    final completer = Completer<({int rc, List<ColumnData>? columns})>();
 
     _streamHandlers[id] = (_JSObj jsData) {
       _streamHandlers.remove(id);
@@ -611,7 +636,8 @@ class DbasSqliteWebPool {
       final resultProp = jsData['result'];
       if (resultProp == null || resultProp.isUndefinedOrNull) {
         completer.completeError(
-            DbasSqliteWebWorkerError('readRow: empty result'));
+          DbasSqliteWebWorkerError('readRow: empty result'),
+        );
         return;
       }
       final result = resultProp as _JSObj;
@@ -628,16 +654,22 @@ class DbasSqliteWebPool {
         // the worker error so [DbasSqliteNativeWeb._captureError] can
         // populate the platform accessors and the public
         // [DbasSqliteException] carries the code.
-        completer.completeError(DbasSqliteWebWorkerError(
+        completer.completeError(
+          DbasSqliteWebWorkerError(
             'readRow: unexpected rc=$rc from worker',
-            sqliteCode: rc));
+            sqliteCode: rc,
+          ),
+        );
         return;
       }
       final rowProp = result['row'];
       if (rowProp == null || rowProp.isUndefinedOrNull) {
-        completer.completeError(DbasSqliteWebWorkerError(
+        completer.completeError(
+          DbasSqliteWebWorkerError(
             'readRow: rc=100 but no row payload',
-            sqliteCode: rc));
+            sqliteCode: rc,
+          ),
+        );
         return;
       }
       final rowObj = rowProp as _JSObj;
@@ -649,11 +681,13 @@ class DbasSqliteWebPool {
     };
 
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'readRow',
-        'payload': <String, dynamic>{'handle': rawHandle},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'readRow',
+          'payload': <String, dynamic>{'handle': rawHandle},
+        }.jsify(),
+      );
     } catch (e) {
       _streamHandlers.remove(id);
       completer.completeError(e);
@@ -678,7 +712,10 @@ class DbasSqliteWebPool {
   /// The worker caps [maxRows] at 10000 to bound memory; values up to
   /// that cap are accepted. Typical chunk size is 50.
   Future<({List<List<ColumnData>> rows, bool hasMore})> readRows(
-      JSAny rawHandle, List<String> columnNames, int maxRows) {
+    JSAny rawHandle,
+    List<String> columnNames,
+    int maxRows,
+  ) {
     if (_closed) throw StateError('Pool is closed for "$dbName"');
     final id = _nextId++;
     final completer =
@@ -695,12 +732,14 @@ class DbasSqliteWebPool {
       final resultProp = jsData['result'];
       if (resultProp == null || resultProp.isUndefinedOrNull) {
         completer.completeError(
-            DbasSqliteWebWorkerError('readRows: empty result'));
+          DbasSqliteWebWorkerError('readRows: empty result'),
+        );
         return;
       }
       final result = resultProp as _JSObj;
       final hasMoreRaw = result['hasMore'];
-      final hasMore = hasMoreRaw != null &&
+      final hasMore =
+          hasMoreRaw != null &&
           !hasMoreRaw.isUndefinedOrNull &&
           (hasMoreRaw as JSBoolean).toDart;
       final rowsArr = result['rows'];
@@ -717,8 +756,12 @@ class DbasSqliteWebPool {
         final rowList = (rowsArr as JSArray<JSAny?>).toDart;
         for (final r in rowList) {
           if (r == null || r.isUndefinedOrNull) {
-            outRows.add(List.filled(
-                columnNames.length, ColumnData(type: 5, isNull: true)));
+            outRows.add(
+              List.filled(
+                columnNames.length,
+                ColumnData(type: 5, isNull: true),
+              ),
+            );
             continue;
           }
           final rowObj = r as _JSObj;
@@ -733,14 +776,13 @@ class DbasSqliteWebPool {
     };
 
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'readRows',
-        'payload': <String, dynamic>{
-          'handle': rawHandle,
-          'maxRows': maxRows,
-        },
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'readRows',
+          'payload': <String, dynamic>{'handle': rawHandle, 'maxRows': maxRows},
+        }.jsify(),
+      );
     } catch (e) {
       _streamHandlers.remove(id);
       completer.completeError(e);
@@ -776,11 +818,13 @@ class DbasSqliteWebPool {
     final completer = Completer<void>();
     _requests[id] = completer;
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'finalizeStmt',
-        'payload': <String, dynamic>{'handle': rawHandle},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'finalizeStmt',
+          'payload': <String, dynamic>{'handle': rawHandle},
+        }.jsify(),
+      );
     } catch (e) {
       _requests.remove(id);
       completer.completeError(e);
@@ -807,19 +851,20 @@ class DbasSqliteWebPool {
       }
       final resultProp = jsData['result'];
       if (resultProp == null || resultProp.isUndefinedOrNull) {
-        completer.completeError(
-            Exception('getStmtAffectedRows: empty result'));
+        completer.completeError(Exception('getStmtAffectedRows: empty result'));
         return;
       }
       final result = resultProp as _JSObj;
       completer.complete(_jsToInt(result['value']));
     };
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'getStmtAffectedRows',
-        'payload': <String, dynamic>{'handle': rawHandle},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'getStmtAffectedRows',
+          'payload': <String, dynamic>{'handle': rawHandle},
+        }.jsify(),
+      );
     } catch (e) {
       _streamHandlers.remove(id);
       completer.completeError(e);
@@ -845,18 +890,21 @@ class DbasSqliteWebPool {
       final resultProp = jsData['result'];
       if (resultProp == null || resultProp.isUndefinedOrNull) {
         completer.completeError(
-            Exception('getStmtLastInsertedId: empty result'));
+          Exception('getStmtLastInsertedId: empty result'),
+        );
         return;
       }
       final result = resultProp as _JSObj;
       completer.complete(_jsToInt(result['value']));
     };
     try {
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'getStmtLastInsertedId',
-        'payload': <String, dynamic>{'handle': rawHandle},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'getStmtLastInsertedId',
+          'payload': <String, dynamic>{'handle': rawHandle},
+        }.jsify(),
+      );
     } catch (e) {
       _streamHandlers.remove(id);
       completer.completeError(e);
@@ -883,7 +931,10 @@ class DbasSqliteWebPool {
   ///
   /// Each chunk is transferred as an ArrayBuffer for zero-copy handoff.
   /// The worker sends an ACK after each chunk, providing backpressure.
-  Future<void> attachStreamChunked(Stream<List<int>> stream, {int? totalSize}) async {
+  Future<void> attachStreamChunked(
+    Stream<List<int>> stream, {
+    int? totalSize,
+  }) async {
     if (_closed) throw StateError('Pool is closed for "$dbName"');
 
     final id = _nextId++;
@@ -899,7 +950,9 @@ class DbasSqliteWebPool {
         _streamHandlers.remove(id);
         final err = (errorProp as JSObject).dartify();
         final exception = _workerErrorFromJsError(err);
-        if (!readyCompleter.isCompleted) readyCompleter.completeError(exception);
+        if (!readyCompleter.isCompleted) {
+          readyCompleter.completeError(exception);
+        }
         final ac = ackCompleter;
         if (ac != null && !ac.isCompleted) ac.completeError(exception);
         if (!endCompleter.isCompleted) endCompleter.completeError(exception);
@@ -929,11 +982,15 @@ class DbasSqliteWebPool {
 
     try {
       // Begin — worker closes DB and opens FS path for writing
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'attachStreamBegin',
-        'payload': totalSize != null ? {'totalSize': totalSize} : <String, dynamic>{},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'attachStreamBegin',
+          'payload': totalSize != null
+              ? {'totalSize': totalSize}
+              : <String, dynamic>{},
+        }.jsify(),
+      );
       await readyCompleter.future;
 
       // Stream chunks with backpressure (wait for ACK after each)
@@ -941,20 +998,25 @@ class DbasSqliteWebPool {
         ackCompleter = Completer<void>();
         final bytes = Uint8List.fromList(chunk);
         final jsBuffer = bytes.buffer.toJS;
-        _worker.postMessage(<String, dynamic>{
-          'id': id,
-          'action': 'attachStreamChunk',
-          'payload': {'chunk': jsBuffer},
-        }.jsify(), [jsBuffer].toJS);
+        _worker.postMessage(
+          <String, dynamic>{
+            'id': id,
+            'action': 'attachStreamChunk',
+            'payload': {'chunk': jsBuffer},
+          }.jsify(),
+          [jsBuffer].toJS,
+        );
         await ackCompleter.future;
       }
 
       // End — worker closes FS, reopens DB
-      _worker.postMessage(<String, dynamic>{
-        'id': id,
-        'action': 'attachStreamEnd',
-        'payload': <String, dynamic>{},
-      }.jsify());
+      _worker.postMessage(
+        <String, dynamic>{
+          'id': id,
+          'action': 'attachStreamEnd',
+          'payload': <String, dynamic>{},
+        }.jsify(),
+      );
       await endCompleter.future;
     } catch (e) {
       _streamHandlers.remove(id);
@@ -962,11 +1024,13 @@ class DbasSqliteWebPool {
       // can correlate it with the active attach session.
       if (!_closed) {
         try {
-          _worker.postMessage(<String, dynamic>{
-            'id': id,
-            'action': 'attachStreamAbort',
-            'payload': <String, dynamic>{},
-          }.jsify());
+          _worker.postMessage(
+            <String, dynamic>{
+              'id': id,
+              'action': 'attachStreamAbort',
+              'payload': <String, dynamic>{},
+            }.jsify(),
+          );
         } catch (abortErr, abortStack) {
           // Best-effort signal — if posting fails the worker is
           // likely already gone. Log so the rare diagnostic case
@@ -1010,7 +1074,9 @@ class DbasSqliteWebPool {
       if (errorProp != null && !errorProp.isUndefinedOrNull) {
         _streamHandlers.remove(id);
         final err = (errorProp as JSObject).dartify();
-        if (!completer.isCompleted) completer.completeError(_workerErrorFromJsError(err));
+        if (!completer.isCompleted) {
+          completer.completeError(_workerErrorFromJsError(err));
+        }
         return;
       }
 
@@ -1025,10 +1091,9 @@ class DbasSqliteWebPool {
             chunks.add((chunkProp as JSArrayBuffer).toDart.asUint8List());
           }
           // Send ACK for backpressure
-          _worker.postMessage(<String, dynamic>{
-            'id': id,
-            'action': 'exportStreamAck',
-          }.jsify());
+          _worker.postMessage(
+            <String, dynamic>{'id': id, 'action': 'exportStreamAck'}.jsify(),
+          );
         }
         return;
       }
@@ -1039,13 +1104,15 @@ class DbasSqliteWebPool {
       if (resultProp != null && !resultProp.isUndefinedOrNull) {
         if (resultProp.isA<web.ReadableStream>()) {
           // Transferable Streams path — read chunks from the stream
-          _readStreamToBytes(resultProp as web.ReadableStream).then((bytes) {
-            _streamHandlers.remove(id);
-            if (!completer.isCompleted) completer.complete(bytes);
-          }).catchError((Object e) {
-            _streamHandlers.remove(id);
-            if (!completer.isCompleted) completer.completeError(e);
-          });
+          _readStreamToBytes(resultProp as web.ReadableStream)
+              .then((bytes) {
+                _streamHandlers.remove(id);
+                if (!completer.isCompleted) completer.complete(bytes);
+              })
+              .catchError((Object e) {
+                _streamHandlers.remove(id);
+                if (!completer.isCompleted) completer.completeError(e);
+              });
         } else {
           // Final success from chunked path — assemble accumulated chunks
           _streamHandlers.remove(id);
@@ -1063,17 +1130,21 @@ class DbasSqliteWebPool {
       // Progress messages — ignore
     };
 
-    _worker.postMessage(<String, dynamic>{
-      'id': id,
-      'action': 'exportStream',
-      'payload': <String, dynamic>{},
-    }.jsify());
+    _worker.postMessage(
+      <String, dynamic>{
+        'id': id,
+        'action': 'exportStream',
+        'payload': <String, dynamic>{},
+      }.jsify(),
+    );
 
     return completer.future.timeout(
       const Duration(seconds: 120),
       onTimeout: () {
         _streamHandlers.remove(id);
-        throw TimeoutException('exportContentStream did not complete within 120 seconds');
+        throw TimeoutException(
+          'exportContentStream did not complete within 120 seconds',
+        );
       },
     );
   }
@@ -1088,7 +1159,8 @@ class DbasSqliteWebPool {
         final result = await reader.read().toDart;
         final jsResult = result as _JSObj;
         final doneVal = jsResult['done'];
-        if (doneVal != null && !doneVal.isUndefinedOrNull &&
+        if (doneVal != null &&
+            !doneVal.isUndefinedOrNull &&
             (doneVal as JSBoolean).toDart) {
           break;
         }
@@ -1100,7 +1172,8 @@ class DbasSqliteWebPool {
             builder.add((value as JSArrayBuffer).toDart.asUint8List());
           } else {
             throw StateError(
-              '_readStreamToBytes: unexpected chunk type from ReadableStream');
+              '_readStreamToBytes: unexpected chunk type from ReadableStream',
+            );
           }
         }
       }
@@ -1179,11 +1252,13 @@ class DbasSqliteWebPool {
       final completer = Completer<dynamic>();
       _requests[id] = completer;
       try {
-        _worker.postMessage(<String, dynamic>{
-          'id': id,
-          'action': 'close',
-          'payload': <String, dynamic>{},
-        }.jsify());
+        _worker.postMessage(
+          <String, dynamic>{
+            'id': id,
+            'action': 'close',
+            'payload': <String, dynamic>{},
+          }.jsify(),
+        );
         await completer.future;
       } catch (e, st) {
         developer.log(
@@ -1237,13 +1312,15 @@ class DbasSqliteWebPool {
       _streamHandlers.clear();
       for (final entry in handlersSnapshot.entries) {
         try {
-          final errMsg = <String, dynamic>{
-            'id': entry.key,
-            'error': {
-              'code': 'POOL_CLOSED',
-              'message': 'Pool closed for "$dbName"',
-            },
-          }.jsify() as _JSObj;
+          final errMsg =
+              <String, dynamic>{
+                    'id': entry.key,
+                    'error': {
+                      'code': 'POOL_CLOSED',
+                      'message': 'Pool closed for "$dbName"',
+                    },
+                  }.jsify()
+                  as _JSObj;
           entry.value(errMsg);
         } catch (e, st) {
           developer.log(

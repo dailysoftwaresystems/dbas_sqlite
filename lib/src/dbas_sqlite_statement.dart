@@ -99,11 +99,7 @@ class DbasSqliteStatement {
   bool _activeReaderUsesWriter = false;
 
   /// Internal — see [DbasSqlite.prepareQuery].
-  DbasSqliteStatement.internal(
-    this._db,
-    this._platform,
-    this._sql,
-  );
+  DbasSqliteStatement.internal(this._db, this._platform, this._sql);
 
   /// The SQL text used to prepare this statement.
   String get sql => _sql;
@@ -421,7 +417,8 @@ class DbasSqliteStatement {
         final cache = RowData();
         final rc = await _platform.readRowAndCache(conn, handle, cache);
         if (rc != sqliteOk && rc != sqliteRow && rc != sqliteDone) {
-          final err = _platform.getLastStmtError(conn, handle) ??
+          final err =
+              _platform.getLastStmtError(conn, handle) ??
               'Unknown error ($rc).';
           final primary = _platform.getErrorCode(conn) ?? rc;
           throw DbasSqliteException.sqlite(
@@ -471,7 +468,8 @@ class DbasSqliteStatement {
       final value = _positionalBinds[i];
       final rc = await _bindPositional(conn, handle, index, value);
       if (rc != sqliteOk) {
-        final err = _platform.getLastStmtError(conn, handle) ??
+        final err =
+            _platform.getLastStmtError(conn, handle) ??
             'Bind failed at positional index $index ($rc).';
         final primary = _platform.getErrorCode(conn) ?? rc;
         throw DbasSqliteException.sqlite(
@@ -484,7 +482,9 @@ class DbasSqliteStatement {
     }
     for (final entry in _namedBinds.entries) {
       String name = entry.key;
-      if (!name.startsWith(':') && !name.startsWith('@') && !name.startsWith(r'$')) {
+      if (!name.startsWith(':') &&
+          !name.startsWith('@') &&
+          !name.startsWith(r'$')) {
         name = ':$name';
       }
       final rc = await _bindNamed(conn, handle, name, entry.value);
@@ -501,7 +501,8 @@ class DbasSqliteStatement {
         continue;
       }
       if (rc != sqliteOk) {
-        final err = _platform.getLastStmtError(conn, handle) ??
+        final err =
+            _platform.getLastStmtError(conn, handle) ??
             'Bind failed for named parameter "$name" ($rc).';
         final primary = _platform.getErrorCode(conn) ?? rc;
         throw DbasSqliteException.sqlite(
@@ -515,7 +516,11 @@ class DbasSqliteStatement {
   }
 
   Future<int> _bindPositional(
-      DbasSqliteDb conn, int handle, int index, Object? value) {
+    DbasSqliteDb conn,
+    int handle,
+    int index,
+    Object? value,
+  ) {
     if (value == null) return _platform.bindNull(conn, handle, index);
     if (value is bool) {
       return _platform.bindInt(conn, handle, index, value ? 1 : 0);
@@ -527,7 +532,9 @@ class DbasSqliteStatement {
       }
       return _platform.bindInt(conn, handle, index, value);
     }
-    if (value is double) return _platform.bindDouble(conn, handle, index, value);
+    if (value is double) {
+      return _platform.bindDouble(conn, handle, index, value);
+    }
     if (value is Decimal) {
       return _platform.bindText(conn, handle, index, value.toString());
     }
@@ -548,7 +555,11 @@ class DbasSqliteStatement {
   }
 
   Future<int> _bindNamed(
-      DbasSqliteDb conn, int handle, String name, Object? value) {
+    DbasSqliteDb conn,
+    int handle,
+    String name,
+    Object? value,
+  ) {
     if (value == null) return _platform.bindNameNull(conn, handle, name);
     if (value is bool) {
       return _platform.bindNameInt(conn, handle, name, value ? 1 : 0);
@@ -696,7 +707,8 @@ class DbasSqliteStatement {
     // pool) inside a transaction also stays on the writer because the
     // writer lock is already held by `beginTransaction`; trying to
     // re-acquire it via the pool-reader fallback would deadlock.
-    final useWriter = _db.isInTransaction &&
+    final useWriter =
+        _db.isInTransaction &&
         (_db.transactionHasWritesInternal || _db.poolPtrInternal == null);
     final DbasSqliteDb conn;
     final Future<void> Function() releaseFn;
@@ -985,10 +997,7 @@ class DbasSqliteStatement {
     List<Object?>? params,
     Map<String, Object?>? nameParams,
   }) async {
-    final reader = await executeReader(
-      params: params,
-      nameParams: nameParams,
-    );
+    final reader = await executeReader(params: params, nameParams: nameParams);
     try {
       // Test-only rendezvous — see [debugBeforeScalarReadRow]. Inside the
       // `try` so a hook that throws still runs the cleanup below.
@@ -1086,9 +1095,7 @@ class DbasSqliteStatement {
     // reading its synchronously-latched `isClosed` as "nothing to do".
     if (reader != null) {
       try {
-        await (teardown
-            ? reader.closeForTeardownInternal()
-            : reader.close());
+        await (teardown ? reader.closeForTeardownInternal() : reader.close());
       } catch (e, st) {
         developer.log(
           'reader.close failed during statement close',

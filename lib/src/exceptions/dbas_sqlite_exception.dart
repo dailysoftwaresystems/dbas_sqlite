@@ -406,51 +406,91 @@ DbasSqliteSubCategory _subCategoryFromRc(int rc) {
   // Extended-code mapping (always check first — extended codes share
   // their low byte with the primary code).
   switch (rc) {
-    case 275: return DbasSqliteSubCategory.checkViolation;
-    case 531: return DbasSqliteSubCategory.otherConstraintViolation;
-    case 787: return DbasSqliteSubCategory.foreignKeyViolation;
-    case 1043: return DbasSqliteSubCategory.otherConstraintViolation;
-    case 1299: return DbasSqliteSubCategory.notNullViolation;
-    case 1555: return DbasSqliteSubCategory.duplicatedData;
-    case 1811: return DbasSqliteSubCategory.triggerAborted;
-    case 2067: return DbasSqliteSubCategory.duplicatedData;
-    case 2323: return DbasSqliteSubCategory.otherConstraintViolation;
-    case 2579: return DbasSqliteSubCategory.duplicatedData;
-    case 2835: return DbasSqliteSubCategory.otherConstraintViolation;
-    case 3091: return DbasSqliteSubCategory.dataTypeViolation;
+    case 275:
+      return DbasSqliteSubCategory.checkViolation;
+    case 531:
+      return DbasSqliteSubCategory.otherConstraintViolation;
+    case 787:
+      return DbasSqliteSubCategory.foreignKeyViolation;
+    case 1043:
+      return DbasSqliteSubCategory.otherConstraintViolation;
+    case 1299:
+      return DbasSqliteSubCategory.notNullViolation;
+    case 1555:
+      return DbasSqliteSubCategory.duplicatedData;
+    case 1811:
+      return DbasSqliteSubCategory.triggerAborted;
+    case 2067:
+      return DbasSqliteSubCategory.duplicatedData;
+    case 2323:
+      return DbasSqliteSubCategory.otherConstraintViolation;
+    case 2579:
+      return DbasSqliteSubCategory.duplicatedData;
+    case 2835:
+      return DbasSqliteSubCategory.otherConstraintViolation;
+    case 3091:
+      return DbasSqliteSubCategory.dataTypeViolation;
   }
   // Primary code mapping (low byte of any extended code is the primary
   // code; extended codes for SQLITE_IOERR / SQLITE_CANTOPEN fall through
   // to their primary categories below).
   final primary = rc & 0xFF;
   switch (primary) {
-    case 1: return DbasSqliteSubCategory.genericError;
-    case 2: return DbasSqliteSubCategory.internalError;
-    case 3: return DbasSqliteSubCategory.permissionDenied;
-    case 4: return DbasSqliteSubCategory.aborted;
-    case 5: return DbasSqliteSubCategory.databaseBusy;
-    case 6: return DbasSqliteSubCategory.tableLocked;
-    case 7: return DbasSqliteSubCategory.outOfMemory;
-    case 8: return DbasSqliteSubCategory.readOnlyDatabase;
-    case 9: return DbasSqliteSubCategory.interrupted;
-    case 10: return DbasSqliteSubCategory.ioError;
-    case 11: return DbasSqliteSubCategory.corruptDatabase;
-    case 12: return DbasSqliteSubCategory.notFound;
-    case 13: return DbasSqliteSubCategory.diskFull;
-    case 14: return DbasSqliteSubCategory.cannotOpen;
-    case 15: return DbasSqliteSubCategory.protocolError;
-    case 16: return DbasSqliteSubCategory.emptyDatabase;
-    case 17: return DbasSqliteSubCategory.schemaChanged;
-    case 18: return DbasSqliteSubCategory.valueTooLarge;
-    case 19: return DbasSqliteSubCategory.constraintViolation;
-    case 20: return DbasSqliteSubCategory.typeMismatch;
-    case 21: return DbasSqliteSubCategory.misuse;
-    case 22: return DbasSqliteSubCategory.noLargeFileSupport;
-    case 23: return DbasSqliteSubCategory.authorizationDenied;
-    case 24: return DbasSqliteSubCategory.formatError;
-    case 25: return DbasSqliteSubCategory.rangeError;
-    case 26: return DbasSqliteSubCategory.notADatabase;
-    case 100: case 101: return DbasSqliteSubCategory.stepStatus;
+    case 1:
+      return DbasSqliteSubCategory.genericError;
+    case 2:
+      return DbasSqliteSubCategory.internalError;
+    case 3:
+      return DbasSqliteSubCategory.permissionDenied;
+    case 4:
+      return DbasSqliteSubCategory.aborted;
+    case 5:
+      return DbasSqliteSubCategory.databaseBusy;
+    case 6:
+      return DbasSqliteSubCategory.tableLocked;
+    case 7:
+      return DbasSqliteSubCategory.outOfMemory;
+    case 8:
+      return DbasSqliteSubCategory.readOnlyDatabase;
+    case 9:
+      return DbasSqliteSubCategory.interrupted;
+    case 10:
+      return DbasSqliteSubCategory.ioError;
+    case 11:
+      return DbasSqliteSubCategory.corruptDatabase;
+    case 12:
+      return DbasSqliteSubCategory.notFound;
+    case 13:
+      return DbasSqliteSubCategory.diskFull;
+    case 14:
+      return DbasSqliteSubCategory.cannotOpen;
+    case 15:
+      return DbasSqliteSubCategory.protocolError;
+    case 16:
+      return DbasSqliteSubCategory.emptyDatabase;
+    case 17:
+      return DbasSqliteSubCategory.schemaChanged;
+    case 18:
+      return DbasSqliteSubCategory.valueTooLarge;
+    case 19:
+      return DbasSqliteSubCategory.constraintViolation;
+    case 20:
+      return DbasSqliteSubCategory.typeMismatch;
+    case 21:
+      return DbasSqliteSubCategory.misuse;
+    case 22:
+      return DbasSqliteSubCategory.noLargeFileSupport;
+    case 23:
+      return DbasSqliteSubCategory.authorizationDenied;
+    case 24:
+      return DbasSqliteSubCategory.formatError;
+    case 25:
+      return DbasSqliteSubCategory.rangeError;
+    case 26:
+      return DbasSqliteSubCategory.notADatabase;
+    case 100:
+    case 101:
+      return DbasSqliteSubCategory.stepStatus;
   }
   return DbasSqliteSubCategory.other;
 }
@@ -499,8 +539,10 @@ class DbasSqliteException implements Exception {
     this.message, {
     this.cause,
     this.causeStackTrace,
-  }) : assert(sqliteUniqueCode == null || sqliteCode != null,
-            'sqliteUniqueCode is only meaningful when sqliteCode is also set');
+  }) : assert(
+         sqliteUniqueCode == null || sqliteCode != null,
+         'sqliteUniqueCode is only meaningful when sqliteCode is also set',
+       );
 
   /// Dart-side failure: no native rc available.
   factory DbasSqliteException.dart(
@@ -508,15 +550,14 @@ class DbasSqliteException implements Exception {
     String message, {
     Object? cause,
     StackTrace? causeStackTrace,
-  }) =>
-      DbasSqliteException._(
-        code,
-        null,
-        null,
-        message,
-        cause: cause,
-        causeStackTrace: causeStackTrace,
-      );
+  }) => DbasSqliteException._(
+    code,
+    null,
+    null,
+    message,
+    cause: cause,
+    causeStackTrace: causeStackTrace,
+  );
 
   /// Native SQLite failure. [sqliteCode] is the primary rc (required).
   /// [sqliteUniqueCode] is the extended rc when the platform resolved
@@ -535,15 +576,14 @@ class DbasSqliteException implements Exception {
     int? sqliteUniqueCode,
     Object? cause,
     StackTrace? causeStackTrace,
-  }) =>
-      DbasSqliteException._(
-        code,
-        sqliteCode,
-        sqliteUniqueCode,
-        message,
-        cause: cause,
-        causeStackTrace: causeStackTrace,
-      );
+  }) => DbasSqliteException._(
+    code,
+    sqliteCode,
+    sqliteUniqueCode,
+    message,
+    cause: cause,
+    causeStackTrace: causeStackTrace,
+  );
 
   /// Coarse-grained category for `switch`-based recovery branching.
   /// Equivalent to `code.category`.

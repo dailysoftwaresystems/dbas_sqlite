@@ -38,15 +38,18 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   Future<DbasSqlite> newDb(String name, {int readerPoolSize = 4}) async {
-    final db = await DbasSqlite.getInstance(
-        dbName: name, workerPoolSize: 12);
+    final db = await DbasSqlite.getInstance(dbName: name, workerPoolSize: 12);
     await db.dropDb();
     await db.openDb(readerPoolSize: readerPoolSize);
     return db;
   }
 
-  Future<int> runSql(DbasSqlite db, String sql,
-      {List<Object?>? params, Map<String, Object?>? nameParams}) async {
+  Future<int> runSql(
+    DbasSqlite db,
+    String sql, {
+    List<Object?>? params,
+    Map<String, Object?>? nameParams,
+  }) async {
     final s = await db.prepareQuery(sql);
     try {
       return await s.executeSql(params: params, nameParams: nameParams);
@@ -59,8 +62,10 @@ void main() {
 
   testWidgets('executeReader streams 10000 rows in order', (tester) async {
     final db = await newDb('stream_10k.db');
-    await runSql(db,
-        'CREATE TABLE t (id INTEGER PRIMARY KEY, val INTEGER NOT NULL)');
+    await runSql(
+      db,
+      'CREATE TABLE t (id INTEGER PRIMARY KEY, val INTEGER NOT NULL)',
+    );
 
     // Bulk insert inside a single transaction to keep the setup fast.
     await db.beginTransaction();
@@ -77,14 +82,23 @@ void main() {
       // Per-row assertion — a buffering regression that returned rows
       // out of order would surface as a wrong-id failure here, not
       // just a wrong final count.
-      expect(reader.getColumnInt(0), seen,
-          reason: 'row $seen has unexpected id');
-      expect(reader.getColumnInt(1), seen * 2,
-          reason: 'row $seen has unexpected val');
+      expect(
+        reader.getColumnInt(0),
+        seen,
+        reason: 'row $seen has unexpected id',
+      );
+      expect(
+        reader.getColumnInt(1),
+        seen * 2,
+        reason: 'row $seen has unexpected val',
+      );
     }
     expect(seen, 10000);
-    expect(reader.isClosed, isTrue,
-        reason: 'reader auto-closes on SQLITE_DONE');
+    expect(
+      reader.isClosed,
+      isTrue,
+      reason: 'reader auto-closes on SQLITE_DONE',
+    );
 
     await stmt.close();
     await db.closeDb();
@@ -93,12 +107,14 @@ void main() {
 
   // ── executeScalar must not pull rows past the first ────────────────────
 
-  testWidgets(
-      'executeScalar over a large table returns the first row only',
-      (tester) async {
+  testWidgets('executeScalar over a large table returns the first row only', (
+    tester,
+  ) async {
     final db = await newDb('stream_scalar_first.db');
-    await runSql(db,
-        'CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT NOT NULL)');
+    await runSql(
+      db,
+      'CREATE TABLE t (id INTEGER PRIMARY KEY, val TEXT NOT NULL)',
+    );
 
     // Populate with 5000 rows. With the eager path, executeScalar would
     // fetch all 5000 even though only the first is read. With the
@@ -108,14 +124,13 @@ void main() {
     // (not an arbitrary one) and that the call completes promptly.
     await db.beginTransaction();
     for (int i = 1; i <= 5000; i++) {
-      await runSql(db, 'INSERT INTO t VALUES (?, ?)',
-          params: [i, 'row_$i']);
+      await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [i, 'row_$i']);
     }
     await db.commit();
 
     final v = await (await db.prepareQuery(
-            'SELECT val FROM t ORDER BY id ASC'))
-        .executeScalar();
+      'SELECT val FROM t ORDER BY id ASC',
+    )).executeScalar();
     expect(v, 'row_1');
 
     await db.closeDb();
@@ -124,14 +139,14 @@ void main() {
 
   // ── Column metadata is available even for empty result sets ────────────
 
-  testWidgets('empty result set still exposes column count and names',
-      (tester) async {
+  testWidgets('empty result set still exposes column count and names', (
+    tester,
+  ) async {
     final db = await newDb('stream_empty_meta.db');
     await runSql(db, 'CREATE TABLE t (a INTEGER, b TEXT, c REAL)');
     // No rows inserted.
 
-    final stmt =
-        await db.prepareQuery('SELECT a, b, c FROM t WHERE a > 1000');
+    final stmt = await db.prepareQuery('SELECT a, b, c FROM t WHERE a > 1000');
     final reader = await stmt.executeReader();
 
     // Metadata must be populated BEFORE any readRow call — the eager
@@ -143,8 +158,11 @@ void main() {
     expect(reader.getColumnName(1), 'b');
     expect(reader.getColumnName(2), 'c');
 
-    expect(await reader.readRow(), isFalse,
-        reason: 'no rows match the WHERE clause');
+    expect(
+      await reader.readRow(),
+      isFalse,
+      reason: 'no rows match the WHERE clause',
+    );
     expect(reader.isClosed, isTrue);
 
     await stmt.close();
@@ -154,8 +172,9 @@ void main() {
 
   // ── Large INTEGER values round-trip as Dart int ────────────────────────
 
-  testWidgets('SQLite INTEGER values outside int32 round-trip as Dart int',
-      (tester) async {
+  testWidgets('SQLite INTEGER values outside int32 round-trip as Dart int', (
+    tester,
+  ) async {
     final db = await newDb('stream_bigint.db');
     await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY, big INTEGER)');
 
@@ -165,28 +184,39 @@ void main() {
     const big = 9007199254740991;
     await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [1, big]);
 
-    final v = await (await db.prepareQuery('SELECT big FROM t WHERE id = 1'))
-        .executeScalar();
-    expect(v, big,
-        reason: 'large INTEGER must come back as int, not text or BigInt');
-    expect(v, isA<int>(),
-        reason: 'public API exposes int (web: 53-bit, native: 64-bit)');
+    final v = await (await db.prepareQuery(
+      'SELECT big FROM t WHERE id = 1',
+    )).executeScalar();
+    expect(
+      v,
+      big,
+      reason: 'large INTEGER must come back as int, not text or BigInt',
+    );
+    expect(
+      v,
+      isA<int>(),
+      reason: 'public API exposes int (web: 53-bit, native: 64-bit)',
+    );
 
     // A smaller positive value (fits in int32) — the worker emits a JS
     // Number for this; classification must still be INTEGER.
     await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [2, 42]);
     expect(
-        await (await db.prepareQuery('SELECT big FROM t WHERE id = 2'))
-            .executeScalar(),
-        42);
+      await (await db.prepareQuery(
+        'SELECT big FROM t WHERE id = 2',
+      )).executeScalar(),
+      42,
+    );
 
     // Negative large value — sign must round-trip.
     const negBig = -9007199254740991;
     await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [3, negBig]);
     expect(
-        await (await db.prepareQuery('SELECT big FROM t WHERE id = 3'))
-            .executeScalar(),
-        negBig);
+      await (await db.prepareQuery(
+        'SELECT big FROM t WHERE id = 3',
+      )).executeScalar(),
+      negBig,
+    );
 
     await db.closeDb();
     await db.dropDb();
@@ -195,49 +225,48 @@ void main() {
   // ── Abandoned reader releases its worker handle ────────────────────────
 
   testWidgets(
-      'closing a reader before exhaustion releases the prepared statement',
-      (tester) async {
-    final db = await newDb('stream_abandoned.db');
-    await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY, val INTEGER)');
-    for (int i = 1; i <= 1000; i++) {
-      await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [i, i]);
-    }
-
-    // Read 5 rows out of 1000, then close. On web this must call
-    // `finalizeStmt` so the worker's `_openStmts` map doesn't grow
-    // monotonically; on native this releases the FFI stmt handle.
-    {
-      final stmt =
-          await db.prepareQuery('SELECT id FROM t ORDER BY id');
-      final reader = await stmt.executeReader();
-      for (int i = 0; i < 5; i++) {
-        expect(await reader.readRow(), isTrue);
+    'closing a reader before exhaustion releases the prepared statement',
+    (tester) async {
+      final db = await newDb('stream_abandoned.db');
+      await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY, val INTEGER)');
+      for (int i = 1; i <= 1000; i++) {
+        await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [i, i]);
       }
-      await reader.close();
-      await stmt.close();
-    }
 
-    // A fresh full read on the same table must still work end-to-end.
-    // If the previous handle had leaked, the worker / native path
-    // could either run out of slots or (on web) accumulate state that
-    // surfaces as a `SQLITE_BUSY` later. Running a 1000-row scan now
-    // is the indirect signal of correct cleanup.
-    {
-      final stmt =
-          await db.prepareQuery('SELECT id FROM t ORDER BY id');
-      final reader = await stmt.executeReader();
-      int seen = 0;
-      while (await reader.readRow()) {
-        seen++;
-        expect(reader.getColumnInt(0), seen);
+      // Read 5 rows out of 1000, then close. On web this must call
+      // `finalizeStmt` so the worker's `_openStmts` map doesn't grow
+      // monotonically; on native this releases the FFI stmt handle.
+      {
+        final stmt = await db.prepareQuery('SELECT id FROM t ORDER BY id');
+        final reader = await stmt.executeReader();
+        for (int i = 0; i < 5; i++) {
+          expect(await reader.readRow(), isTrue);
+        }
+        await reader.close();
+        await stmt.close();
       }
-      expect(seen, 1000);
-      await stmt.close();
-    }
 
-    await db.closeDb();
-    await db.dropDb();
-  });
+      // A fresh full read on the same table must still work end-to-end.
+      // If the previous handle had leaked, the worker / native path
+      // could either run out of slots or (on web) accumulate state that
+      // surfaces as a `SQLITE_BUSY` later. Running a 1000-row scan now
+      // is the indirect signal of correct cleanup.
+      {
+        final stmt = await db.prepareQuery('SELECT id FROM t ORDER BY id');
+        final reader = await stmt.executeReader();
+        int seen = 0;
+        while (await reader.readRow()) {
+          seen++;
+          expect(reader.getColumnInt(0), seen);
+        }
+        expect(seen, 1000);
+        await stmt.close();
+      }
+
+      await db.closeDb();
+      await db.dropDb();
+    },
+  );
 
   // ── Concurrent readers on different statements ─────────────────────────
 
@@ -248,10 +277,12 @@ void main() {
       await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [i, i]);
     }
 
-    final stmtA =
-        await db.prepareQuery('SELECT id FROM t WHERE id <= 50 ORDER BY id');
-    final stmtB =
-        await db.prepareQuery('SELECT id FROM t WHERE id > 50 ORDER BY id');
+    final stmtA = await db.prepareQuery(
+      'SELECT id FROM t WHERE id <= 50 ORDER BY id',
+    );
+    final stmtB = await db.prepareQuery(
+      'SELECT id FROM t WHERE id > 50 ORDER BY id',
+    );
     final readerA = await stmtA.executeReader();
     final readerB = await stmtB.executeReader();
 
@@ -291,20 +322,22 @@ void main() {
 
   // ── Mixed-type row payload ─────────────────────────────────────────────
 
-  testWidgets('row payload preserves int / double / text / blob / null',
-      (tester) async {
+  testWidgets('row payload preserves int / double / text / blob / null', (
+    tester,
+  ) async {
     final db = await newDb('stream_mixed_types.db');
-    await runSql(db,
-        'CREATE TABLE t (i INTEGER, d REAL, s TEXT, b BLOB, n INTEGER)');
+    await runSql(
+      db,
+      'CREATE TABLE t (i INTEGER, d REAL, s TEXT, b BLOB, n INTEGER)',
+    );
     final blob = Uint8List.fromList([1, 2, 3, 4, 255]);
-    final stmt =
-        await db.prepareQuery('INSERT INTO t VALUES (?, ?, ?, ?, ?)');
+    final stmt = await db.prepareQuery('INSERT INTO t VALUES (?, ?, ?, ?, ?)');
     await stmt.executeSql(params: [42, 3.14, 'hello', blob, null]);
     await stmt.close();
 
     final reader = await (await db.prepareQuery(
-            'SELECT i, d, s, b, n FROM t'))
-        .executeReader();
+      'SELECT i, d, s, b, n FROM t',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 42);
     expect(reader.getColumnDouble(1), closeTo(3.14, 1e-9));
@@ -327,11 +360,14 @@ void main() {
   // active on every platform — a regression to "positional wins,
   // named silently dropped" would surface here as a failed UPDATE.
 
-  testWidgets('mixed positional + named params both bind correctly',
-      (tester) async {
+  testWidgets('mixed positional + named params both bind correctly', (
+    tester,
+  ) async {
     final db = await newDb('stream_mixed_binds.db');
-    await runSql(db,
-        'CREATE TABLE t (id INTEGER PRIMARY KEY, label TEXT, val INTEGER)');
+    await runSql(
+      db,
+      'CREATE TABLE t (id INTEGER PRIMARY KEY, label TEXT, val INTEGER)',
+    );
     await runSql(db, "INSERT INTO t VALUES (1, 'a', 10)");
     await runSql(db, "INSERT INTO t VALUES (2, 'b', 20)");
 
@@ -343,26 +379,35 @@ void main() {
     // silently drops would leave slot 2 unbound (NULL), so the
     // UPDATE would match no rows.
     final stmt = await db.prepareQuery(
-        'UPDATE t SET val = ? WHERE id = :idMatch');
+      'UPDATE t SET val = ? WHERE id = :idMatch',
+    );
     final affected = await stmt.executeSql(
       params: [99],
       nameParams: <String, Object?>{'idMatch': 1},
     );
     await stmt.close();
-    expect(affected, 1,
-        reason: 'mixed binds must update exactly id=1; got '
-            'affected=$affected — likely one bind shape was dropped');
+    expect(
+      affected,
+      1,
+      reason:
+          'mixed binds must update exactly id=1; got '
+          'affected=$affected — likely one bind shape was dropped',
+    );
 
     // Verify the row mutated as intended.
     expect(
-        await (await db.prepareQuery('SELECT val FROM t WHERE id = 1'))
-            .executeScalar(),
-        99);
+      await (await db.prepareQuery(
+        'SELECT val FROM t WHERE id = 1',
+      )).executeScalar(),
+      99,
+    );
     expect(
-        await (await db.prepareQuery('SELECT val FROM t WHERE id = 2'))
-            .executeScalar(),
-        20,
-        reason: 'unrelated row must be unchanged');
+      await (await db.prepareQuery(
+        'SELECT val FROM t WHERE id = 2',
+      )).executeScalar(),
+      20,
+      reason: 'unrelated row must be unchanged',
+    );
 
     await db.closeDb();
     await db.dropDb();
@@ -374,8 +419,7 @@ void main() {
   // payload `[v1, null, v3]` so SQLite slot 2 receives NULL rather
   // than shifting v3 into slot 2.
 
-  testWidgets('sparse positional binds preserve slot ordering',
-      (tester) async {
+  testWidgets('sparse positional binds preserve slot ordering', (tester) async {
     final db = await newDb('stream_sparse_binds.db');
     await runSql(db, 'CREATE TABLE t (a INTEGER, b TEXT, c INTEGER)');
 
@@ -389,13 +433,16 @@ void main() {
     await stmt.close();
     expect(affected, 1);
 
-    final reader =
-        await (await db.prepareQuery('SELECT a, b, c FROM t'))
-            .executeReader();
+    final reader = await (await db.prepareQuery(
+      'SELECT a, b, c FROM t',
+    )).executeReader();
     expect(await reader.readRow(), isTrue);
     expect(reader.getColumnInt(0), 7);
-    expect(reader.isColumnNull(1), isTrue,
-        reason: 'slot 2 must bind NULL, not shift slot 3 in');
+    expect(
+      reader.isColumnNull(1),
+      isTrue,
+      reason: 'slot 2 must bind NULL, not shift slot 3 in',
+    );
     expect(reader.getColumnInt(2), 9);
     expect(await reader.readRow(), isFalse);
 
@@ -410,16 +457,18 @@ void main() {
   // leaked from one call to the next would surface as wrong rows on
   // the second iteration.
 
-  testWidgets('statement reuse after reader close fetches fresh rows',
-      (tester) async {
+  testWidgets('statement reuse after reader close fetches fresh rows', (
+    tester,
+  ) async {
     final db = await newDb('stream_stmt_reuse.db');
     await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY, val INTEGER)');
     for (int i = 1; i <= 100; i++) {
       await runSql(db, 'INSERT INTO t VALUES (?, ?)', params: [i, i]);
     }
 
-    final stmt =
-        await db.prepareQuery('SELECT val FROM t WHERE id BETWEEN ? AND ?');
+    final stmt = await db.prepareQuery(
+      'SELECT val FROM t WHERE id BETWEEN ? AND ?',
+    );
 
     // First reader: rows 1..5.
     {
@@ -454,8 +503,9 @@ void main() {
   // chunk (50 + 23). Off-by-one here would either drop the final
   // chunk's leftovers or hang requesting another chunk after DONE.
 
-  testWidgets('result set whose size is not a multiple of chunk size',
-      (tester) async {
+  testWidgets('result set whose size is not a multiple of chunk size', (
+    tester,
+  ) async {
     final db = await newDb('stream_partial_chunk.db');
     await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY)');
     for (int i = 1; i <= 73; i++) {
@@ -463,8 +513,8 @@ void main() {
     }
 
     final reader = await (await db.prepareQuery(
-            'SELECT id FROM t ORDER BY id'))
-        .executeReader();
+      'SELECT id FROM t ORDER BY id',
+    )).executeReader();
     int seen = 0;
     while (await reader.readRow()) {
       seen++;
@@ -486,43 +536,43 @@ void main() {
   // `UNKNOWN_HANDLE` or fence-acquire timeouts.
 
   testWidgets(
-      'statement.close() while reader mid-stream releases the worker handle',
-      (tester) async {
-    final db = await newDb('stream_stmt_close_midstream.db');
-    await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY)');
-    for (int i = 1; i <= 200; i++) {
-      await runSql(db, 'INSERT INTO t VALUES (?)', params: [i]);
-    }
-
-    {
-      final stmt =
-          await db.prepareQuery('SELECT id FROM t ORDER BY id');
-      final reader = await stmt.executeReader();
-      // Read 3 rows out of 200 then close the STATEMENT (not the
-      // reader directly). Statement.close() cascades to reader.close
-      // which cascades to finalizeStmt.
-      for (int i = 0; i < 3; i++) {
-        expect(await reader.readRow(), isTrue);
+    'statement.close() while reader mid-stream releases the worker handle',
+    (tester) async {
+      final db = await newDb('stream_stmt_close_midstream.db');
+      await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY)');
+      for (int i = 1; i <= 200; i++) {
+        await runSql(db, 'INSERT INTO t VALUES (?)', params: [i]);
       }
-      await stmt.close();
-      // Reader becomes unusable after the cascade.
-      expect(reader.isClosed, isTrue);
-    }
 
-    // Fresh stmt + full scan: if the prior worker handle had leaked,
-    // this would either fail outright or stall on fence acquire.
-    final reader = await (await db.prepareQuery(
-            'SELECT id FROM t ORDER BY id'))
-        .executeReader();
-    int seen = 0;
-    while (await reader.readRow()) {
-      seen++;
-    }
-    expect(seen, 200);
+      {
+        final stmt = await db.prepareQuery('SELECT id FROM t ORDER BY id');
+        final reader = await stmt.executeReader();
+        // Read 3 rows out of 200 then close the STATEMENT (not the
+        // reader directly). Statement.close() cascades to reader.close
+        // which cascades to finalizeStmt.
+        for (int i = 0; i < 3; i++) {
+          expect(await reader.readRow(), isTrue);
+        }
+        await stmt.close();
+        // Reader becomes unusable after the cascade.
+        expect(reader.isClosed, isTrue);
+      }
 
-    await db.closeDb();
-    await db.dropDb();
-  });
+      // Fresh stmt + full scan: if the prior worker handle had leaked,
+      // this would either fail outright or stall on fence acquire.
+      final reader = await (await db.prepareQuery(
+        'SELECT id FROM t ORDER BY id',
+      )).executeReader();
+      int seen = 0;
+      while (await reader.readRow()) {
+        seen++;
+      }
+      expect(seen, 200);
+
+      await db.closeDb();
+      await db.dropDb();
+    },
+  );
 
   // ── INSERT … RETURNING — counter capture for column-count > 0 (T5) ─────
   //
@@ -532,8 +582,9 @@ void main() {
   // `Statement.getAffectedRows()` / `getLastInsertedId()` reflect the
   // insert even though the SQL also returned data.
 
-  testWidgets('INSERT … RETURNING captures counters and returns rows',
-      (tester) async {
+  testWidgets('INSERT … RETURNING captures counters and returns rows', (
+    tester,
+  ) async {
     // INSERT … RETURNING is a write that produces rows. `executeReader`
     // routes to a pool reader connection by default — but pool readers
     // are read-only (PRAGMA query_only=ON), so the INSERT would fail
@@ -542,27 +593,39 @@ void main() {
     // This matches how the native unit-test "counter cache survives
     // reader auto-close on DONE" exercises INSERT … RETURNING.
     final db = await newDb('stream_returning.db', readerPoolSize: 0);
-    await runSql(db,
-        'CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT, val TEXT)');
+    await runSql(
+      db,
+      'CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT, val TEXT)',
+    );
 
     // Pre-insert a row so the next INSERT's auto-allocated id is 2,
     // making the assertion stronger than "any positive integer".
     await runSql(db, "INSERT INTO t (val) VALUES ('seed')");
 
     final stmt = await db.prepareQuery(
-        "INSERT INTO t (val) VALUES (?) RETURNING id");
+      "INSERT INTO t (val) VALUES (?) RETURNING id",
+    );
     final reader = await stmt.executeReader(params: ['next']);
     expect(await reader.readRow(), isTrue);
     final returnedId = reader.getColumnInt(0);
     expect(returnedId, 2);
-    expect(await reader.readRow(), isFalse,
-        reason: 'INSERT … RETURNING produces exactly one row per insert');
+    expect(
+      await reader.readRow(),
+      isFalse,
+      reason: 'INSERT … RETURNING produces exactly one row per insert',
+    );
     // Counters captured on DONE — must be available without an extra
     // round-trip and must reflect the insert.
-    expect(stmt.getAffectedRows(), 1,
-        reason: 'INSERT … RETURNING must report 1 affected row');
-    expect(stmt.getLastInsertedId(), 2,
-        reason: 'lastInsertedId must match the RETURNING-emitted id');
+    expect(
+      stmt.getAffectedRows(),
+      1,
+      reason: 'INSERT … RETURNING must report 1 affected row',
+    );
+    expect(
+      stmt.getLastInsertedId(),
+      2,
+      reason: 'lastInsertedId must match the RETURNING-emitted id',
+    );
     await stmt.close();
 
     await db.closeDb();
@@ -576,8 +639,7 @@ void main() {
   // `instanceof Uint8Array` — a plain JS Array would fall through to
   // `bindText`'s string coercion, silently corrupting the bytes.
 
-  testWidgets('raw List<int> blob bind preserves bytes',
-      (tester) async {
+  testWidgets('raw List<int> blob bind preserves bytes', (tester) async {
     final db = await newDb('stream_raw_blob.db');
     await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY, b BLOB)');
 
@@ -590,10 +652,10 @@ void main() {
     await stmt.executeSql(params: [1, raw]);
     await stmt.close();
 
-    final got = await (await db.prepareQuery('SELECT b FROM t WHERE id = 1'))
-        .executeScalar();
-    expect(got, isA<Uint8List>(),
-        reason: 'blob column must come back typed');
+    final got = await (await db.prepareQuery(
+      'SELECT b FROM t WHERE id = 1',
+    )).executeScalar();
+    expect(got, isA<Uint8List>(), reason: 'blob column must come back typed');
     expect(got as Uint8List, equals(Uint8List.fromList(raw)));
 
     await db.closeDb();
@@ -608,8 +670,9 @@ void main() {
   // succeed and queries must run normally. A pool leak would either
   // surface here or accumulate workers across the suite.
 
-  testWidgets('databaseExists is repeatable without leaking the worker',
-      (tester) async {
+  testWidgets('databaseExists is repeatable without leaking the worker', (
+    tester,
+  ) async {
     const name = 'stream_exists_no_leak.db';
     {
       final db = await newDb(name);
@@ -617,8 +680,7 @@ void main() {
       await db.dropDb();
     }
 
-    final db =
-        await DbasSqlite.getInstance(dbName: name, workerPoolSize: 4);
+    final db = await DbasSqlite.getInstance(dbName: name, workerPoolSize: 4);
     // Multiple existence checks — each should clean up its probe
     // pool so subsequent operations are not blocked by a stale
     // worker still holding the writer connection.
@@ -629,8 +691,9 @@ void main() {
     await runSql(db, 'CREATE TABLE t (id INTEGER PRIMARY KEY)');
     await runSql(db, 'INSERT INTO t VALUES (1)');
     expect(
-        await (await db.prepareQuery('SELECT id FROM t')).executeScalar(),
-        1);
+      await (await db.prepareQuery('SELECT id FROM t')).executeScalar(),
+      1,
+    );
 
     await db.closeDb();
     await db.dropDb();

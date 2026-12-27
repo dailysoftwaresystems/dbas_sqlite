@@ -111,7 +111,9 @@ class CrudTab extends StatelessWidget {
       );
       try {
         final affected = await stmt.executeSql();
-        onLog('[OK] UPDATE: $affected row(s) affected (price +10% on last product)');
+        onLog(
+          '[OK] UPDATE: $affected row(s) affected (price +10% on last product)',
+        );
       } finally {
         await stmt.close();
       }
@@ -173,7 +175,9 @@ class CrudTab extends StatelessWidget {
         await countStmt.close();
       }
 
-      onLog('[OK] Transaction committed: 5 rows inserted. Total products: $count');
+      onLog(
+        '[OK] Transaction committed: 5 rows inserted. Total products: $count',
+      );
     } catch (e) {
       onLog('[ERROR] Transaction: $e');
     }

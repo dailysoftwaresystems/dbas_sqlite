@@ -62,7 +62,9 @@ class DbOpsTab extends StatelessWidget {
       }
 
       await attached.closeDb();
-      onLog('[OK] Attached "attached.db" from ${bytes.length} bytes, contains $count products');
+      onLog(
+        '[OK] Attached "attached.db" from ${bytes.length} bytes, contains $count products',
+      );
     } catch (e) {
       onLog('[ERROR] Attach DB: $e');
     }
@@ -93,7 +95,9 @@ class DbOpsTab extends StatelessWidget {
       }
 
       await streamed.closeDb();
-      onLog('[OK] Stream-attached "streamed.db" from ${bytes.length} bytes, contains $count products');
+      onLog(
+        '[OK] Stream-attached "streamed.db" from ${bytes.length} bytes, contains $count products',
+      );
     } catch (e) {
       onLog('[ERROR] Attach Stream DB: $e');
     }
@@ -187,9 +191,7 @@ class DbOpsTab extends StatelessWidget {
           icon: Icons.compress,
           enabled: _enabled,
           onPressed: _vacuum,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.orange,
-          ),
+          style: OutlinedButton.styleFrom(foregroundColor: Colors.orange),
         ),
       ],
     );

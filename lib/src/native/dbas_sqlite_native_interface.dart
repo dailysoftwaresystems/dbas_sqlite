@@ -166,7 +166,7 @@ abstract class DbasSqliteNativeInterface {
   /// it (e.g. [DbasSqliteReader.getColumnCount]) BEFORE the first
   /// [readRowAndCache] step.
   Future<({int handle, int columnCount, List<String> columnNames})>
-      prepareQuery(int dbPtr, String sql);
+  prepareQuery(int dbPtr, String sql);
 
   /// Finalises a prepared statement. Idempotent.
   Future<int> finalizeStmt(int dbPtr, int handle);
@@ -240,8 +240,10 @@ abstract class DbasSqliteNativeInterface {
   /// native `PoolLastAcquireStatus()` errno-style accessor and MUST be
   /// read on the same thread as the acquire, so implementations read it
   /// immediately after the native call with no intervening await.
-  Future<({int readerPtr, PoolAcquireStatus status})>
-      poolAcquireReaderBlocking(int poolPtr, int timeoutMs);
+  Future<({int readerPtr, PoolAcquireStatus status})> poolAcquireReaderBlocking(
+    int poolPtr,
+    int timeoutMs,
+  );
   void poolReleaseReader(int poolPtr, int readerPtr);
   Future<void> closePool(int poolPtr);
 
