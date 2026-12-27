@@ -8,6 +8,7 @@ import 'package:web/web.dart' as web;
 
 import 'package:dbas_sqlite/src/dbas_sqlite.dart';
 import 'package:dbas_sqlite/src/dbas_sqlite_row_cache.dart';
+import 'package:dbas_sqlite/src/exceptions/dbas_sqlite_exception.dart';
 import 'package:dbas_sqlite/src/stub/dbas_sqlite_db_stub.dart'
     show sqliteRow, sqliteDone;
 
@@ -96,17 +97,18 @@ Future<void> _injectScript(String url) {
   return completer.future;
 }
 
-/// Converts a JS promise rejection into a [DbasSqliteWebWorkerError],
-/// reading the worker's `{code, message, rc, extendedRc}` envelope (or a
-/// pool-level `Error` carrying `.code`) when present. Defensive: any
-/// non-object rejection falls back to its string form.
-DbasSqliteWebWorkerError _toWorkerError(Object e) {
-  // Already a typed worker error (an inner defensive throw from one of the
+/// Converts a JS promise rejection into its [webPoolError], reading the
+/// worker's `{code, message, rc, extendedRc}` envelope (or a pool-level
+/// `Error` carrying `.code`) when present. Defensive: any non-object
+/// rejection falls back to its string form.
+Exception _toWorkerError(Object e) {
+  // Already a typed error (an inner defensive throw from one of the
   // stream* methods) — return it as-is. Without this, the `e as JSObject`
   // read below would silently yield null fields on web (a Dart object is a
   // JS object at runtime but has no `code`/`rc` properties), stripping the
   // SQLite codes the public DbasSqliteException relies on.
   if (e is DbasSqliteWebWorkerError) return e;
+  if (e is DbasSqliteException) return e;
   String? code;
   String? message;
   int? rc;
@@ -126,9 +128,8 @@ DbasSqliteWebWorkerError _toWorkerError(Object e) {
   } catch (_) {
     // Not a structured JS error object — fall through to toString below.
   }
-  final text = '${code != null ? '[$code] ' : ''}${message ?? e.toString()}';
-  return DbasSqliteWebWorkerError(text,
-      sqliteCode: rc, sqliteUniqueCode: extendedRc);
+  return webPoolError(code, message ?? e.toString(),
+      rc: rc, extendedRc: extendedRc);
 }
 
 /// True if [e] is a JS error object carrying the exact `.code`. Used to
@@ -195,21 +196,32 @@ class DbasSqliteWebReaderPool implements WebLivePool {
   /// Loads the lib (once), creates the pool for [dbName] with
   /// [readerCount] readers, and waits for the init handshake. Throws if
   /// the writer worker failed to initialize (the caller falls back to a
-  /// single worker).
+  /// single worker), or a [DbasSqliteException] if another tab has the
+  /// database.
   static Future<DbasSqliteWebReaderPool> create({
     required String dbName,
     required int readerCount,
+    required void Function() onDatabaseChanged,
   }) async {
     await _ensureLibLoaded();
     final base = web.window.location.href;
+    // `whenReady` never rejects, and a pool that is only waiting for another
+    // tab has no dead worker, so this event is what tells.
+    JSObject? inUse;
     final options = JSObject()
       ..setProperty('dbName'.toJS, dbName.toJS)
       ..setProperty('workerUrl'.toJS, web.URL(_workerAsset, base).href.toJS)
       ..setProperty('libUrl'.toJS, web.URL(_libAsset, base).href.toJS)
       ..setProperty('readerCount'.toJS, readerCount.toJS)
       ..setProperty(
+          'onDatabaseChanged'.toJS,
+          ((JSObject _) {
+            onDatabaseChanged();
+          }).toJS)
+      ..setProperty(
           'onError'.toJS,
           ((JSObject ev) {
+            if (_jsErrorCodeIs(ev, 'DATABASE_IN_USE')) inUse = ev;
             // Best-effort observability — pool-internal events
             // (init/crash/respawn). Never throws back into the pool.
             developer.log(
@@ -225,10 +237,12 @@ class DbasSqliteWebReaderPool implements WebLivePool {
     // Surface a dead writer as a creation failure so the caller can fall
     // back to the single-worker path instead of handing out a pool whose
     // every write rejects with WRITER_DEAD.
-    if (_writerIsDead(pool.getWorkerStatus())) {
+    final waitedFor = inUse;
+    if (waitedFor != null || _writerIsDead(pool.getWorkerStatus())) {
       try {
         await pool.close().toDart;
       } catch (_) {/* best-effort */}
+      if (waitedFor != null) throw _toWorkerError(waitedFor);
       throw StateError(
           'createPool: writer worker failed to initialize for "$dbName"');
     }
@@ -504,8 +518,7 @@ class DbasSqliteWebReaderPool implements WebLivePool {
 /// connection, no SAB) to [WebLivePool]. Used when the page is not
 /// cross-origin isolated (no `SharedArrayBuffer`) or if multi-worker pool
 /// creation fails. The [writer] role is ignored — one connection serves
-/// reads and writes — so it keeps the pre-pool behaviour (including the
-/// write-while-read limitation), letting the app still run.
+/// reads and writes.
 ///
 /// The cursor token is the worker's raw statement handle (a JS BigInt),
 /// passed straight back to the underlying pool's rawHandle methods.
@@ -568,15 +581,24 @@ class _SingleWorkerLivePool implements WebLivePool {
 /// Boots the live read/write pool for [dbName]. Prefers the multi-worker
 /// `createPool` pool (true read/write concurrency) when the page is
 /// cross-origin isolated; falls back to a single worker otherwise, or if
-/// multi-worker creation fails for any reason — so the app always comes up.
+/// multi-worker creation fails. Another tab having the database is not such a
+/// failure: a single worker would have to wait for that tab just the same.
+///
+/// [onDatabaseChanged] is called when this tab gets the database back after
+/// another tab used it.
 Future<WebLivePool> bootWebLivePool({
   required String dbName,
   required int readerCount,
+  required void Function() onDatabaseChanged,
 }) async {
   if (_crossOriginIsolated) {
     try {
       return await DbasSqliteWebReaderPool.create(
-          dbName: dbName, readerCount: readerCount);
+          dbName: dbName,
+          readerCount: readerCount,
+          onDatabaseChanged: onDatabaseChanged);
+    } on DbasSqliteException {
+      rethrow;
     } catch (e, st) {
       // POOL_ALREADY_ACTIVE is a STRUCTURAL programming error (a live
       // pool for this dbName already exists — the prior pool's close()
@@ -588,9 +610,8 @@ Future<WebLivePool> bootWebLivePool({
       if (_jsErrorCodeIs(e, 'POOL_ALREADY_ACTIVE')) rethrow;
       developer.log(
         'multi-worker pool init FAILED for "$dbName" — falling back to a '
-        'single worker (no read/write concurrency; the write-while-read '
-        'SQLITE_BUSY can recur). Is the rebuilt dbas_sqlite.js bundle copied '
-        'into web/libs/?',
+        'single worker (no read/write concurrency). Is the rebuilt '
+        'dbas_sqlite.js bundle copied into web/libs/?',
         name: 'dbas_sqlite.lifecycle',
         error: e,
         stackTrace: st,
@@ -600,17 +621,17 @@ Future<WebLivePool> bootWebLivePool({
     // The multi-worker pool needs SharedArrayBuffer, which needs the page
     // to be cross-origin isolated (COOP/COEP headers). `flutter run -d
     // chrome` does NOT set those by default — pass --web-header flags (see
-    // README) or serve behind a proxy that does. Logged at the lifecycle
-    // channel so it shows up next to the SQLITE_BUSY it explains.
+    // README) or serve behind a proxy that does.
     developer.log(
       'page is NOT cross-origin isolated (crossOriginIsolated=false) → '
       'SharedArrayBuffer unavailable → multi-worker read/write pool cannot '
-      'run for "$dbName". Falling back to a SINGLE worker, which keeps the '
-      'old write-while-read SQLITE_BUSY limitation. Serve with '
-      'Cross-Origin-Opener-Policy=same-origin + '
-      'Cross-Origin-Embedder-Policy=require-corp to enable the fix.',
+      'run for "$dbName". Falling back to a SINGLE worker (no read/write '
+      'concurrency). Serve with Cross-Origin-Opener-Policy=same-origin + '
+      'Cross-Origin-Embedder-Policy=require-corp to enable the pool.',
       name: 'dbas_sqlite.lifecycle',
     );
   }
-  return _SingleWorkerLivePool(await DbasSqliteWebPool.create(dbName: dbName));
+  final pool = await DbasSqliteWebPool.create(dbName: dbName);
+  pool.onDatabaseChanged = onDatabaseChanged;
+  return _SingleWorkerLivePool(pool);
 }

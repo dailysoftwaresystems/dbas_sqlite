@@ -534,6 +534,12 @@ class DbasSqlite {
   /// capture-and-null of [_poolPtr] is not sufficient on its own.
   Future<void>? _closingDb;
 
+  /// Backs [onDatabaseChanged]. Lives as long as this object, so listeners
+  /// survive [closeDb] and [openDb].
+  final StreamController<void> _databaseChanged =
+      StreamController<void>.broadcast();
+  StreamSubscription<void>? _databaseChangedSubscription;
+
   /// When `true`, binding a named parameter that does not exist in
   /// the prepared statement throws an exception instead of silently
   /// skipping it. Defaults to `false` (C#/SQLite-compatible behaviour).
@@ -570,6 +576,15 @@ class DbasSqlite {
   }
 
   // ── Lifecycle ────────────────────────────────────────────────────────
+
+  /// Fires when this browser tab gets the database back after another tab
+  /// used it, so data already on screen may be out of date.
+  ///
+  /// A broadcast stream that lasts as long as this object: listen once,
+  /// before or after [openDb]. It stays quiet while the database is closed.
+  ///
+  /// Never fires with a single tab open, nor on native platforms.
+  Stream<void> get onDatabaseChanged => _databaseChanged.stream;
 
   /// Returns the full filesystem path for the database.
   Future<String> getAppDatabasePath({String? dbName}) async {
@@ -890,6 +905,10 @@ class DbasSqlite {
   /// readers. Falls back to a single connection if pool creation
   /// fails.
   ///
+  /// On web, throws [DbasSqliteErrorCode.databaseInUse] when another tab
+  /// keeps the database for longer than 10 seconds. The database is then
+  /// not open, and the call can be made again.
+  ///
   /// **Idempotent.** Calling `openDb()` on an already-open instance is
   /// a no-op and returns immediately. Calling it with a different
   /// [readerPoolSize] than the original open throws a
@@ -1024,6 +1043,11 @@ class DbasSqlite {
     // the lock. Mirrors the [_readerSlotsAvailable] reset below, which
     // republishes the reader semaphore for the same reason.
     _writerLockHeld = false;
+
+    unawaited(_databaseChangedSubscription?.cancel());
+    _databaseChangedSubscription = _platform
+        .onDatabaseChanged(dbName)
+        .listen((_) => _databaseChanged.add(null));
 
     if (readerPoolSize > 0) {
       final poolPtr = await _platform.createPool(dbName, fileName, readerPoolSize);
@@ -1706,6 +1730,9 @@ class DbasSqlite {
       }
     }
 
+    unawaited(_databaseChangedSubscription?.cancel());
+    _databaseChangedSubscription = null;
+
     // Release this database's instance slot — AFTER the destructive
     // dispatch above, and only while the slot is still THIS instance's
     // claim.
@@ -2288,11 +2315,16 @@ class DbasSqlite {
   /// rather than on a second one that could drift away from it.
   /// (Everything a `DbasSqliteReader` does is also unregistered, for an
   /// unrelated reason — [_drainNativeOps] lists both exemptions.)
+  ///
+  /// **Web:** no-op. The worker folds the WAL itself when it closes, copies
+  /// or hands the files to another tab, and refuses an incomplete copy.
+  /// Folding from here would first have to get the database back from
+  /// another tab, so [closeDb] could wait 10 seconds only to give it up.
   Future<void> _checkpointBeforeRawFileAccess(
     String context, {
     required bool takeWriterLock,
   }) async {
-    if (!isOpened()) return;
+    if (kIsWeb || !isOpened()) return;
     if (_isInTransaction) {
       developer.log(
         '$context: skipped the WAL checkpoint — a transaction is still '
@@ -2950,19 +2982,6 @@ class DbasSqlite {
   /// `INSERT`/`UPDATE`/`DELETE`, and a script containing none at all
   /// reports whatever the connection last left there, which may predate
   /// this call.
-  ///
-  /// **Web caveat.** The worker's `exec` action refuses with
-  /// `SQLITE_BUSY` — *"Cannot write while a read statement is open on
-  /// this worker"* — whenever the writer worker still has an open
-  /// statement. In practice that means a live [DbasSqliteReader] on the
-  /// **writer** connection blocks a script: readers route to the writer
-  /// once the current transaction has performed a write, so a script
-  /// issued mid-transaction while a cursor from that same transaction is
-  /// still open fails on web where it succeeds natively. Close the
-  /// reader first. This is not new to `executeScript` — every
-  /// `executeSql`-routed verb ([beginTransaction], [commit], [rollback],
-  /// [vacuum]) shares it — but a script is the call most likely to be
-  /// issued in the middle of other work.
   ///
   /// Throws:
   ///   - [DbasSqliteErrorCode.executeScriptDatabaseNotOpened] — the

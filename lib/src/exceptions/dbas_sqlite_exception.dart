@@ -11,6 +11,18 @@ enum DbasSqliteErrorCode {
   openDbReopenWithDifferentPoolSize,
   attachDbInstanceSlotHeldByLiveInstance,
 
+  // Web — several tabs taking turns with one database. Any call that needs
+  // the database can throw these, instead of its own code.
+
+  /// Another tab kept the database for longer than 10 seconds. The call has
+  /// run nothing and can be made again. `sqliteCode` is 5 (`SQLITE_BUSY`),
+  /// so `subCategory` is [DbasSqliteSubCategory.databaseBusy].
+  databaseInUse,
+
+  /// Another tab deleted or replaced the database. Every call fails like
+  /// this until the database is closed and opened again.
+  databaseReplaced,
+
   // DbasSqlite — busy timeout
   setBusyTimeoutDatabaseNotOpened,
   setBusyTimeoutWriterFailed,
@@ -138,6 +150,9 @@ extension DbasSqliteErrorCodeX on DbasSqliteErrorCode {
       case DbasSqliteErrorCode.statementClosed:
       case DbasSqliteErrorCode.statementDatabaseNotOpened:
       case DbasSqliteErrorCode.acquireReaderConnectionNoPool:
+      // The connection belongs to a file that is gone; the remedy is to
+      // open the database again.
+      case DbasSqliteErrorCode.databaseReplaced:
         return DbasSqliteErrorCategory.notOpened;
 
       case DbasSqliteErrorCode.closeDbBusyLeakedHandle:
@@ -159,6 +174,7 @@ extension DbasSqliteErrorCodeX on DbasSqliteErrorCode {
       // `notOpened` — nothing here is closed; the problem is that
       // something else is very much open.
       case DbasSqliteErrorCode.attachDbInstanceSlotHeldByLiveInstance:
+      case DbasSqliteErrorCode.databaseInUse:
       // Sibling of the two `*WaitCancelled` codes rather than a
       // `readerStateFailed` one: nothing about the reader's lifecycle was
       // misused — an in-progress scan was cut short by something else

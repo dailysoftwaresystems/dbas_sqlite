@@ -494,6 +494,26 @@ Future<int> _queryInt(DbasSqlite db, String sql) async {
   }
 }
 
+/// Runs [sql] and returns the text of [column] for every row, in order.
+Future<List<String?>> _queryTexts(DbasSqlite db, String sql,
+    {List<Object?>? params, int column = 0}) async {
+  final stmt = await db.prepareQuery(sql);
+  try {
+    final reader = await stmt.executeReader(params: params);
+    try {
+      final texts = <String?>[];
+      while (await reader.readRow()) {
+        texts.add(reader.getColumnNullableText(column));
+      }
+      return texts;
+    } finally {
+      await reader.close();
+    }
+  } finally {
+    await stmt.close();
+  }
+}
+
 /// Rows in [table] (optionally narrowed by [where]), or `-1` when
 /// [table] is absent from the schema entirely. Never throws for a
 /// missing table, so an unfolded WAL shows up as a readable row-count
@@ -1736,11 +1756,8 @@ void main() async {
           .having((e) => e.code, 'code',
               DbasSqliteErrorCode.bindNamedParameterNotFound)
           .having((e) => e.sqliteCode, 'sqliteCode (SQLITE_RANGE)', 25)
-          // sqlite3_bind_* failures don't queue an extended rc, so
-          // sqliteUniqueCode is null. subCategory still resolves to
-          // rangeError via the primary rc fallback.
-          .having(
-              (e) => e.sqliteUniqueCode, 'sqliteUniqueCode', isNull)
+          // SQLITE_RANGE has no extended variant, so both codes are 25.
+          .having((e) => e.sqliteUniqueCode, 'sqliteUniqueCode', 25)
           .having((e) => e.subCategory, 'subCategory',
               DbasSqliteSubCategory.rangeError)),
     );
@@ -13684,5 +13701,134 @@ void main() async {
         contains('teardown is still waiting for an in-flight step'),
         reason: 'the fallback must carry the ORIGINAL diagnostic, not just '
             'a note that the sink failed');
+  });
+
+  // ── Search: phonetic() and FTS5 ───────────────────────────────────────
+  //
+  // Both live in the native library, so these tests check that the bundled
+  // binary has them. The full table of phonetic keys is tested in the
+  // DBAS.SQLite repository.
+  // ──────────────────────────────────────────────────────────────────────
+
+  test('phonetic: finds names that sound alike', () async {
+    final db = await _createTestDb('phonetic_query.db');
+    await db.executeScript('''
+      CREATE TABLE person (name TEXT);
+      INSERT INTO person VALUES ('Philipe'), ('Felipe'), ('João'), ('Smith');
+    ''');
+
+    const ptBr = "SELECT name FROM person "
+        "WHERE phonetic(name, 'pt-BR') = phonetic(?, 'pt-BR')";
+    const enUs = "SELECT name FROM person "
+        "WHERE phonetic(name, 'en-US') = phonetic(?, 'en-US')";
+    final filipe = await _queryTexts(db, ptBr, params: ['Filipe']);
+    final joao = await _queryTexts(db, ptBr, params: ['Joao']);
+    final smyth = await _queryTexts(db, enUs, params: ['Smyth']);
+
+    await db.closeDb();
+    await db.dropDb();
+
+    expect(filipe, ['Philipe'], reason: 'Felipe has another vowel');
+    expect(joao, ['João']);
+    expect(smyth, ['Smith']);
+  });
+
+  test('phonetic: an expression index is used', () async {
+    // With a pool, so the writer builds the index and a reader uses it.
+    final db = await _createTestDb('phonetic_index.db', readerPoolSize: 2);
+    await db.executeScript('''
+      CREATE TABLE person (name TEXT);
+      INSERT INTO person VALUES
+        ('Philipe Souza'), ('Felipe Sousa'), ('João Gonçalves'), ('Marta Lima');
+      CREATE INDEX ix_person_sound ON person (phonetic(name, 'pt-BR'));
+    ''');
+
+    const sql = "SELECT name FROM person "
+        "WHERE phonetic(name, 'pt-BR') = phonetic(?, 'pt-BR')";
+    final plan = await _queryTexts(db, 'EXPLAIN QUERY PLAN $sql',
+        params: ['Filipe Sousa'], column: 3);
+    final names = await _queryTexts(db, sql, params: ['Filipe Sousa']);
+
+    await db.closeDb();
+    await db.dropDb();
+
+    expect(plan.join('\n'), contains('ix_person_sound'));
+    expect(names, ['Philipe Souza']);
+  });
+
+  test('phonetic: NULL text gives NULL', () async {
+    final db = await _createTestDb('phonetic_null.db');
+
+    final keys = await _queryTexts(db, "SELECT phonetic(?, 'pt-BR')",
+        params: [null]);
+
+    await db.closeDb();
+    await db.dropDb();
+
+    expect(keys, [null]);
+  });
+
+  test('phonetic: an unsupported language throws', () async {
+    final db = await _createTestDb('phonetic_language.db');
+
+    Object? error;
+    try {
+      await _queryTexts(db, "SELECT phonetic('Ana', 'xx')");
+    } catch (e) {
+      error = e;
+    }
+
+    await db.closeDb();
+    await db.dropDb();
+
+    // The message matters: a library without phonetic() also throws.
+    expect(
+        error,
+        isA<DbasSqliteException>().having((e) => e.message, 'message',
+            contains("unsupported language 'xx'")));
+  });
+
+  test('FTS5: accents are ignored', () async {
+    final db = await _createTestDb('fts_accents.db');
+    await db.executeScript('''
+      CREATE VIRTUAL TABLE person_words USING fts5(
+        name, tokenize = 'unicode61 remove_diacritics 2');
+      INSERT INTO person_words VALUES ('João Gonçalves'), ('Marta Lima');
+    ''');
+
+    const sql = 'SELECT name FROM person_words WHERE person_words MATCH ?';
+    final plain = await _queryTexts(db, sql, params: ['joao goncalves']);
+    final accented = await _queryTexts(db, sql, params: ['João']);
+
+    await db.closeDb();
+    await db.dropDb();
+
+    expect(plain, ['João Gonçalves']);
+    expect(accented, ['João Gonçalves']);
+  });
+
+  test('FTS5 trigram: text inside a word, and similar spelling', () async {
+    final db = await _createTestDb('fts_trigram.db');
+    await db.executeScript('''
+      CREATE VIRTUAL TABLE person_parts USING fts5(
+        name, tokenize = 'trigram remove_diacritics 1');
+      INSERT INTO person_parts VALUES
+        ('Philipe Souza'), ('Felipe Sousa'), ('João Gonçalves'), ('Marta Lima');
+    ''');
+
+    const sql = 'SELECT name FROM person_parts '
+        'WHERE person_parts MATCH ? ORDER BY rank';
+    final inside = await _queryTexts(db, sql, params: ['oncalv']);
+    // The three-letter pieces of "filipe sousa".
+    final similar = await _queryTexts(db, sql, params: [
+      '"fil" OR "ili" OR "lip" OR "ipe" OR "pe " OR "e s" OR " so" '
+          'OR "sou" OR "ous" OR "usa"'
+    ]);
+
+    await db.closeDb();
+    await db.dropDb();
+
+    expect(inside, ['João Gonçalves']);
+    expect(similar, ['Felipe Sousa', 'Philipe Souza'], reason: 'best first');
   });
 }

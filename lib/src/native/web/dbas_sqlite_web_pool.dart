@@ -5,8 +5,9 @@ import 'dart:typed_data';
 import 'package:web/web.dart' as web;
 
 import 'package:dbas_sqlite/src/dbas_sqlite_row_cache.dart';
+import 'package:dbas_sqlite/src/exceptions/dbas_sqlite_exception.dart';
 import 'package:dbas_sqlite/src/stub/dbas_sqlite_db_stub.dart'
-    show sqliteRow, sqliteDone;
+    show sqliteBusy, sqliteRow, sqliteDone;
 
 import 'dbas_sqlite_web_columns.dart';
 
@@ -27,7 +28,8 @@ extension type _JSObj._(JSObject _) implements JSObject {
 /// SQLite rc / extended rc reported by the worker's `postErr` envelope.
 ///
 /// Every error path through [DbasSqliteWebPool] rejects with one of
-/// these. The only consumer is [DbasSqliteNativeWeb._captureError],
+/// these, except the two about other tabs (see [webPoolError]). The only
+/// consumer is [DbasSqliteNativeWeb._captureError],
 /// which downcasts to read the rcs and stores them on the public
 /// [DbasSqliteException]. The type is not exported from the package
 /// barrel and never escapes the platform boundary (the web shim's
@@ -70,24 +72,45 @@ class DbasSqliteWebWorkerError implements Exception {
   }
 }
 
-/// Builds a [DbasSqliteWebWorkerError] from the dartified `err` map
+/// Builds the exception for an error [code] reported by a worker or by the
+/// JS pool.
+///
+/// The two codes about other tabs become the public exception right here,
+/// because they mean the same whichever call they interrupt: it has run
+/// nothing. Everything else is a [DbasSqliteWebWorkerError], with [code]
+/// prefixed onto [message].
+Exception webPoolError(String? code, String message,
+    {int? rc, int? extendedRc}) {
+  switch (code) {
+    case 'DATABASE_IN_USE':
+      return DbasSqliteException.sqlite(
+          DbasSqliteErrorCode.databaseInUse, message,
+          sqliteCode: sqliteBusy);
+    case 'DATABASE_REPLACED':
+      return DbasSqliteException.dart(
+          DbasSqliteErrorCode.databaseReplaced, message);
+  }
+  return DbasSqliteWebWorkerError(
+      '${code != null ? '[$code] ' : ''}$message',
+      sqliteCode: rc,
+      sqliteUniqueCode: extendedRc);
+}
+
+/// Builds the [webPoolError] from the dartified `err` map
 /// returned in the worker's `error` envelope. The map shape is
 /// `{code, message, rc?, extendedRc?}` per `postErr` in the worker.
-/// The structured `code` (e.g. `'WORKER_CRASHED'`, `'POOL_CLOSED'`)
-/// is prefixed onto the message in `[code] ` form so callers don't
-/// lose the symbolic kind. Falls back to `err.toString()` when the
+/// Falls back to `err.toString()` when the
 /// shape is non-Map (defensive).
-DbasSqliteWebWorkerError _workerErrorFromJsError(Object? err) {
+Exception _workerErrorFromJsError(Object? err) {
   if (err is Map) {
     final codeRaw = err['code'];
-    final codeStr = codeRaw is String ? '[$codeRaw] ' : '';
-    final msg = '$codeStr${(err['message'] ?? err.toString())}';
     final rc = err['rc'];
     final extRc = err['extendedRc'];
-    return DbasSqliteWebWorkerError(
-      msg,
-      sqliteCode: rc is num ? rc.toInt() : null,
-      sqliteUniqueCode: extRc is num ? extRc.toInt() : null,
+    return webPoolError(
+      codeRaw is String ? codeRaw : null,
+      '${err['message'] ?? err}',
+      rc: rc is num ? rc.toInt() : null,
+      extendedRc: extRc is num ? extRc.toInt() : null,
     );
   }
   return DbasSqliteWebWorkerError(err?.toString() ?? 'Unknown worker error');
@@ -132,15 +155,11 @@ class DbasSqliteWebPool {
   /// with [_pending] (which serialises concurrent creates).
   static final Map<String, Future<void>> _closing = {};
 
-  /// Diagnostic count of prepared statements currently open on the
-  /// worker for THIS pool (incremented on [prepareQueryStream] success,
-  /// decremented on [finalizeStmt]). The worker rejects a write
-  /// (`exec` / `BEGIN`) while its `_openStmts` is non-empty, so logging
-  /// this count at write time pinpoints a read cursor that wasn't
-  /// finalized before the write. Diagnostic only — does not gate.
-  int _openStmtCount = 0;
-
   final String dbName;
+
+  /// Called when this tab gets the database back after another tab used it.
+  void Function()? onDatabaseChanged;
+
   final web.Worker _worker;
   int _nextId = 0;
   final Map<int, Completer<dynamic>> _requests = {};
@@ -168,7 +187,15 @@ class DbasSqliteWebPool {
       final jsObj = jsData as _JSObj;
 
       final idProp = jsObj['id'];
-      if (idProp == null || idProp.isUndefinedOrNull) return;
+      if (idProp == null || idProp.isUndefinedOrNull) {
+        // An event, not the reply to a request.
+        final event = jsObj['event'];
+        if (event.isA<JSString>() &&
+            (event as JSString).toDart == 'databaseChanged') {
+          onDatabaseChanged?.call();
+        }
+        return;
+      }
       final id = (idProp as JSNumber).toDartDouble.toInt();
 
       // Streaming handlers get raw JS (not dartified)
@@ -280,6 +307,8 @@ class DbasSqliteWebPool {
         error: e,
         stackTrace: st,
       );
+      // Nobody else has a reference to it.
+      worker.terminate();
       rethrow;
     }
 
@@ -461,7 +490,6 @@ class DbasSqliteWebPool {
           }
         }
       }
-      _openStmtCount++;
       completer.complete((
         rawHandle: handleRaw,
         columnCount: cc,
@@ -745,7 +773,6 @@ class DbasSqliteWebPool {
       return Future.value();
     }
     final id = _nextId++;
-    if (_openStmtCount > 0) _openStmtCount--;
     final completer = Completer<void>();
     _requests[id] = completer;
     try {
@@ -861,7 +888,8 @@ class DbasSqliteWebPool {
 
     final id = _nextId++;
     final readyCompleter = Completer<void>();
-    final endCompleter = Completer<void>();
+    // Also fails when Begin or a chunk does, which is reported there.
+    final endCompleter = Completer<void>()..future.ignore();
     Completer<void>? ackCompleter;
 
     _streamHandlers[id] = (_JSObj jsData) {
@@ -872,7 +900,8 @@ class DbasSqliteWebPool {
         final err = (errorProp as JSObject).dartify();
         final exception = _workerErrorFromJsError(err);
         if (!readyCompleter.isCompleted) readyCompleter.completeError(exception);
-        ackCompleter?.completeError(exception);
+        final ac = ackCompleter;
+        if (ac != null && !ac.isCompleted) ac.completeError(exception);
         if (!endCompleter.isCompleted) endCompleter.completeError(exception);
         return;
       }

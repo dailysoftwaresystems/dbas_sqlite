@@ -78,6 +78,11 @@ abstract class DbasSqliteNativeInterface {
   Future<int> openDb(String path);
   bool isOpened(int dbPtr);
   Future<bool> databaseExists(String fileName);
+
+  /// Fires when this tab gets the database back after another tab used it.
+  /// Only web has tabs, so by default it never fires.
+  Stream<void> get onDatabaseChanged => const Stream<void>.empty();
+
   /// Eager input — caller hands over the full database bytes in
   /// memory. The platform writes them out to its file backend (FFI
   /// `writeAsBytes` on native, chunked OPFS write on web). For

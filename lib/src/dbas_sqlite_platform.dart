@@ -177,6 +177,10 @@ final class DbasSqlitePlatform {
   int? getUniqueErrorCode(DbasSqliteDb db) =>
       _delegate[db.name]!.getUniqueErrorCode(db.ptr);
 
+  /// See [DbasSqliteNativeInterface.onDatabaseChanged].
+  Stream<void> onDatabaseChanged(String dbName) =>
+      _getInterface(dbName: dbName).onDatabaseChanged;
+
   // ── File operations ──────────────────────────────────────────────────
 
   Future<bool> databaseExists(String fileName) async {
